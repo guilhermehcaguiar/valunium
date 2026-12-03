@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Archive, EllipsisVertical, Pencil, Scale } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -41,6 +42,11 @@ export function AccountActionsMenu({
           }
         />
         <DropdownMenuContent align="end">
+          {account.type === "credit_card" && (
+            <DropdownMenuItem render={<Link href={`/faturas?conta=${account.id}`} />}>
+              Ver faturas
+            </DropdownMenuItem>
+          )}
           {account.type === "investment" && (
             <DropdownMenuItem onClick={() => setAdjusting(true)}>
               <Scale /> Ajustar saldo

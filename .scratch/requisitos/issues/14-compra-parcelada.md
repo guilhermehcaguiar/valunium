@@ -4,7 +4,7 @@
 
 **Blocked by:** 13 (Compra à vista entra na fatura certa)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Domínio testado (competência mês+n−1)
 - [ ] Criação atômica

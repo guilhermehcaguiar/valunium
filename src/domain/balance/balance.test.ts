@@ -47,3 +47,11 @@ describe("computeBalance", () => {
     expect(computeBalance(money(0), [entry({ amount: money(500) })])).toEqual(money(-500));
   });
 });
+
+it("estorno aumenta o saldo", async () => {
+  const { balanceEffect } = await import("./balance");
+  expect(
+    balanceEffect({ kind: "refund", status: "posted", amount: { amount: 2000, currency: "BRL" } })
+      .amount,
+  ).toBe(2000);
+});

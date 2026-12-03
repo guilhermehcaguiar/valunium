@@ -1,0 +1,1 @@
+ALTER TYPE "public"."entry_kind" ADD VALUE 'refund' BEFORE 'transfer_in';

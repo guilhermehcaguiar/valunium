@@ -72,6 +72,7 @@ describe("integração Postgres: contas, categorias e lançamentos", () => {
         status: "posted" as const,
         amount: 3_000,
       },
+      { accountId: accountA.id, kind: "refund" as const, status: "posted" as const, amount: 500 },
       {
         accountId: accountA.id,
         kind: "transfer_out" as const,

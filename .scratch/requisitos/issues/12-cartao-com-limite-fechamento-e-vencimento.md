@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Campos obrigatórios só para cartão, validados no domínio
 - [ ] Editar cartão

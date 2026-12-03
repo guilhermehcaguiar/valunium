@@ -4,7 +4,7 @@
 
 **Blocked by:** 10 (Painel: resumo do mês), 20 (Recorrência gera previstos)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Domínio testado
 - [ ] E2E

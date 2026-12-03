@@ -24,9 +24,12 @@ export type TransactionFormState = {
 const uuid = z.uuid({ error: "Selecione uma opção válida." });
 const transactionForm = z.object({
   id: uuid.nullable(),
-  kind: z.enum(["income", "expense", "transfer"], { error: "Escolha o tipo." }),
+  kind: z.enum(["income", "expense", "refund", "transfer"], { error: "Escolha o tipo." }),
+  installments: z.coerce.number().int().min(1).max(24),
+  confirmClosedStatement: z.boolean(),
   accountId: uuid,
   destinationAccountId: uuid.nullable(),
+  statementId: uuid.nullable(),
   categoryId: uuid.nullable(),
   amount: z
     .string()
@@ -54,6 +57,7 @@ function refreshTransactions() {
   revalidatePath("/lancamentos");
   revalidatePath("/contas");
   revalidatePath("/painel");
+  revalidatePath("/faturas");
 }
 
 export async function saveTransactionAction(
@@ -65,7 +69,10 @@ export async function saveTransactionAction(
     id: form.get("id"),
     kind: form.get("kind"),
     accountId: form.get("accountId"),
+    installments: form.get("installments") || 1,
+    confirmClosedStatement: form.get("confirmClosedStatement") === "on",
     destinationAccountId: form.get("destinationAccountId") || null,
+    statementId: form.get("statementId") || null,
     categoryId: form.get("categoryId") || null,
     amount: form.get("amount"),
     date: form.get("date"),
@@ -78,11 +85,12 @@ export async function saveTransactionAction(
     return { ok: false, errors, message: "Revise os campos do lançamento." };
   }
 
-  const { id, kind, destinationAccountId, categoryId, accountId, ...fields } = parsed.data;
+  const { id, kind, destinationAccountId, statementId, categoryId, accountId, ...fields } =
+    parsed.data;
   if (kind === "transfer") {
     if (!destinationAccountId)
       return { ok: false, errors: { destinationAccountId: "Selecione a conta de destino." } };
-    const input = { ...fields, sourceAccountId: accountId, destinationAccountId };
+    const input = { ...fields, sourceAccountId: accountId, destinationAccountId, statementId };
     const result = id
       ? await updateTransfer(userId, id, input)
       : await createTransfer(userId, input);
@@ -90,6 +98,7 @@ export async function saveTransactionAction(
     refreshTransactions();
     return { ok: true, month: referenceMonth(input.date) };
   }
+  if (statementId) return { ok: false, message: "Pagamento inválido." };
   if (!categoryId) return { ok: false, errors: { categoryId: "Selecione uma categoria." } };
   const input = { ...fields, kind, accountId, categoryId };
   const result = id
@@ -100,20 +109,48 @@ export async function saveTransactionAction(
   return { ok: true, month: referenceMonth(input.date) };
 }
 
-export async function deleteTransactionAction(id: string): Promise<TransactionFormState> {
+export async function deleteTransactionAction(
+  id: string,
+  confirmClosedStatement = false,
+): Promise<TransactionFormState> {
   const userId = await requireUserId();
-  if (!uuid.safeParse(id).success || !(await deleteTransaction(userId, id))) {
-    return { ok: false, message: "Lançamento não encontrado." };
+  if (
+    !uuid.safeParse(id).success ||
+    !z.boolean().safeParse(confirmClosedStatement).success ||
+    !(await deleteTransaction(userId, id, confirmClosedStatement))
+  ) {
+    return {
+      ok: false,
+      message: "Lançamento não encontrado ou confirmação de fatura fechada necessária.",
+    };
   }
   refreshTransactions();
   return { ok: true };
 }
 
-export async function deleteTransferAction(id: string): Promise<TransactionFormState> {
+export async function deleteTransferAction(
+  id: string,
+  confirmClosedStatement = false,
+): Promise<TransactionFormState> {
   const userId = await requireUserId();
-  if (!uuid.safeParse(id).success || !(await deleteTransfer(userId, id))) {
-    return { ok: false, message: "Transferência não encontrada." };
+  if (
+    !uuid.safeParse(id).success ||
+    !z.boolean().safeParse(confirmClosedStatement).success ||
+    !(await deleteTransfer(userId, id, confirmClosedStatement))
+  ) {
+    return {
+      ok: false,
+      message: "Transferência não encontrada ou confirmação de fatura fechada necessária.",
+    };
   }
   refreshTransactions();
   return { ok: true };
+}
+
+export async function getCardAccountIds() {
+  const userId = await requireUserId();
+  const { listAccounts } = await import("@/server/accounts");
+  return (await listAccounts(userId))
+    .filter((account) => account.type === "credit_card")
+    .map((account) => account.id);
 }

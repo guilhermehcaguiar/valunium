@@ -32,6 +32,7 @@ export function summarizeMonth(entries: readonly BalanceEntry[]) {
     if (entry.status !== "posted") continue;
     if (entry.kind === "income") income = add(income, entry.amount);
     if (entry.kind === "expense") expense = add(expense, entry.amount);
+    if (entry.kind === "refund") expense = subtract(expense, entry.amount);
   }
   return { income, expense, result: subtract(income, expense) };
 }

@@ -13,7 +13,10 @@ import {
   shiftMonth,
   civilToday,
 } from "@/domain/dates/dates";
-import { formatMoney, type Money } from "@/domain/money/money";
+import { formatMoney, money, type Currency, type Money } from "@/domain/money/money";
+import { categorySpendingPercentage } from "@/domain/dashboard/category-spending";
+import { scheduledUrgency } from "@/domain/recurrences/recurrences";
+import { ConfirmScheduled } from "@/features/recurrences/confirm-scheduled";
 import { cn } from "@/lib/utils";
 import { getDashboardSummary } from "@/server/dashboard";
 import { requireUserId } from "@/server/auth";
@@ -141,12 +144,10 @@ async function DashboardContent({ searchParams }: Pick<PageProps<"/painel">, "se
           ) : (
             <ul className="mt-6 space-y-5">
               {categoryItems.map((category) => {
-                const percentage =
-                  summary.categorySpending.total.amount === 0
-                    ? 0
-                    : Math.floor(
-                        (category.amount.amount * 100) / summary.categorySpending.total.amount,
-                      );
+                const percentage = categorySpendingPercentage(
+                  category.amount.amount,
+                  summary.categorySpending.categories.map((item) => item.amount.amount),
+                );
                 return (
                   <li key={category.id}>
                     <div className="flex items-center justify-between gap-4 text-sm">
@@ -165,7 +166,7 @@ async function DashboardContent({ searchParams }: Pick<PageProps<"/painel">, "se
                         <div
                           className="bg-gold h-full rounded-full"
                           style={{
-                            width: `${(category.amount.amount * 100) / summary.categorySpending.total.amount}%`,
+                            width: `${percentage}%`,
                           }}
                         />
                       </div>
@@ -184,6 +185,63 @@ async function DashboardContent({ searchParams }: Pick<PageProps<"/painel">, "se
               {formatMoney(summary.categorySpending.total)}
             </span>
           </p>
+        </section>
+        <section aria-label="Faturas" className="bg-card shadow-card rounded-2xl border p-5 sm:p-6">
+          <h2 className="font-medium">Faturas</h2>
+          {summary.statements.length === 0 ? (
+            <p className="text-muted-foreground mt-4 text-sm">Nenhuma fatura pendente.</p>
+          ) : (
+            <ul className="mt-4 divide-y">
+              {summary.statements.map((item) => (
+                <li key={item.id} className="py-3">
+                  <Link
+                    href={`/faturas?conta=${item.accountId}&mes=${item.referenceMonth}`}
+                    className="flex flex-wrap justify-between gap-3 hover:underline"
+                  >
+                    <span>
+                      {item.accountName}
+                      <br />
+                      <span className="text-muted-foreground text-sm">
+                        Vencimento: {item.dueDate.split("-").reverse().join("/")}
+                      </span>
+                    </span>
+                    <span className="tabular text-right text-sm">
+                      Total: {formatMoney(money(item.total))}
+                      <br />
+                      Restante: {formatMoney(money(item.total - item.paid))}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section
+          aria-label="A confirmar"
+          className="bg-card shadow-card rounded-2xl border p-5 sm:p-6"
+        >
+          <h2 className="font-medium">A confirmar</h2>
+          {summary.scheduled.filter((entry) => scheduledUrgency(entry.date, today)).length === 0 ? (
+            <p className="text-muted-foreground mt-4 text-sm">Nenhum previsto a confirmar.</p>
+          ) : (
+            <ul className="mt-4 space-y-3">
+              {summary.scheduled
+                .filter((entry) => scheduledUrgency(entry.date, today))
+                .map((entry) => (
+                  <li key={entry.id} className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p>{entry.description}</p>
+                      <p className="text-muted-foreground text-sm">
+                        {scheduledUrgency(entry.date, today) === "overdue" ? "Em atraso · " : ""}
+                        {entry.date} ·{" "}
+                        {formatMoney(money(entry.amount, entry.currency as Currency))}
+                      </p>
+                    </div>
+                    <ConfirmScheduled id={entry.id} amount={entry.amount} date={entry.date} />
+                  </li>
+                ))}
+            </ul>
+          )}
         </section>
       </div>
     </>

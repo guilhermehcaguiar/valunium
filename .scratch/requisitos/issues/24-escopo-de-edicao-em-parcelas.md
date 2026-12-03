@@ -4,7 +4,7 @@
 
 **Blocked by:** 14 (Compra parcelada), 17 (Fechamento e edição de fatura fechada/paga), 23 (Editar e excluir série com escopo)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Domínio testado
 - [ ] E2E

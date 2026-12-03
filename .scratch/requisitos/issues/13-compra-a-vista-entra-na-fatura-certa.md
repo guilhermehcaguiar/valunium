@@ -4,7 +4,7 @@
 
 **Blocked by:** 12 (Cartão com limite, fechamento e vencimento)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Regra de atribuição testada (bordas do dia de fechamento, meses curtos)
 - [ ] Fatura criada sob demanda

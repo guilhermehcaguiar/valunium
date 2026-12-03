@@ -15,6 +15,20 @@
       "when": 1796311430467,
       "tag": "0001_pertencimento_e_ajustes",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796314051621,
+      "tag": "0002_cartao_fatura_recorrencia",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796314642753,
+      "tag": "0003_parcelas_e_estorno",
+      "breakpoints": true
     }
   ]
 }

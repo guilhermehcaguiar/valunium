@@ -4,7 +4,7 @@
 
 **Blocked by:** 09 (Transferência entre contas), 13 (Compra à vista entra na fatura certa)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Não conta como despesa
 - [ ] Estados da fatura

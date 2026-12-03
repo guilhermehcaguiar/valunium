@@ -19,6 +19,7 @@ import {
 } from "./actions";
 import { TransactionDialog } from "./transaction-dialog";
 import { TransactionForm, type TransactionOptions } from "./transaction-form";
+import { SeriesDialog } from "@/features/recurrences/series-dialog";
 
 export function TransactionRowActions({
   transaction,
@@ -57,7 +58,15 @@ export function TransactionRowActions({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {mode === "edit" && (
+      {mode && transaction.seriesId && (
+        <SeriesDialog
+          transaction={transaction}
+          mode={mode}
+          onClose={close}
+          categories={options.categories}
+        />
+      )}
+      {mode === "edit" && !transaction.seriesId && (
         <TransactionDialog
           title={transaction.transferGroupId ? "Editar transferência" : "Editar lançamento"}
           onClose={close}
@@ -79,7 +88,9 @@ export function TransactionRowActions({
           />
         </TransactionDialog>
       )}
-      {mode === "delete" && <DeleteDialog transaction={transaction} onClose={close} />}
+      {mode === "delete" && !transaction.seriesId && (
+        <DeleteDialog transaction={transaction} onClose={close} />
+      )}
     </>
   );
 }
@@ -92,10 +103,11 @@ function DeleteDialog({
   onClose: () => void;
 }) {
   const [state, action, pending] = useActionState(
-    async (): Promise<TransactionFormState> => {
+    async (_previous: TransactionFormState, form: FormData): Promise<TransactionFormState> => {
+      const confirmed = form.get("confirmClosedStatement") === "on";
       const result = transaction.transferGroupId
-        ? await deleteTransferAction(transaction.id)
-        : await deleteTransactionAction(transaction.id);
+        ? await deleteTransferAction(transaction.id, confirmed)
+        : await deleteTransactionAction(transaction.id, confirmed);
       if (result.ok) {
         onClose();
         toast.success(
@@ -119,6 +131,10 @@ function DeleteDialog({
           : "O valor será retirado do cálculo do saldo da conta."}
       </p>
       <form action={action} className="grid gap-4">
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="confirmClosedStatement" /> Confirmo alterar uma fatura
+          fechada
+        </label>
         {state.message && (
           <p role="alert" className="text-destructive">
             {state.message}

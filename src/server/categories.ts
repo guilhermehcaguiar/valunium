@@ -8,7 +8,7 @@ import {
   type CategoryKind,
 } from "@/domain/categories/tree";
 import { db } from "@/server/db";
-import { categories, transactions } from "@/server/db/schema";
+import { categories, recurrences, transactions } from "@/server/db/schema";
 
 export async function listCategoryTree(userId: string, kind?: CategoryKind) {
   const rows = await db
@@ -143,6 +143,11 @@ export async function mergeCategories(
     const plan = planMerge({ source, target, sourceChildren: children });
     if (!plan.ok) return { ok: false, message: plan.reason };
 
+    // Regras de recorrência também: senão os próximos previstos nasceriam na categoria arquivada.
+    await tx
+      .update(recurrences)
+      .set({ categoryId: targetId })
+      .where(and(eq(recurrences.userId, userId), eq(recurrences.categoryId, sourceId)));
     await tx
       .update(transactions)
       .set({ categoryId: targetId })

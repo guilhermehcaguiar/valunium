@@ -29,6 +29,9 @@ setup("autentica o usuário de teste e limpa execuções anteriores", async ({ p
     throw new Error("Não foi possível identificar o usuário Clerk autenticado para limpeza E2E.");
   const sql = neon(databaseUrl);
   await sql`delete from transactions where user_id = ${userId} and (description like '%E2E%' or account_id in (select id from accounts where user_id = ${userId} and name like '%E2E%'))`;
+  // Recorrências e faturas apontam para contas/categorias: saem antes delas.
+  await sql`delete from recurrences where user_id = ${userId} and (description like '%E2E%' or account_id in (select id from accounts where user_id = ${userId} and name like '%E2E%') or category_id in (select id from categories where user_id = ${userId} and name like 'E2E %'))`;
+  await sql`delete from statements where user_id = ${userId} and account_id in (select id from accounts where user_id = ${userId} and name like '%E2E%')`;
   await sql`delete from accounts where user_id = ${userId} and name like '%E2E%'`;
   await sql`delete from categories where user_id = ${userId} and parent_id in (select id from categories where user_id = ${userId} and name like 'E2E %')`;
   await sql`delete from categories where user_id = ${userId} and name like 'E2E %'`;

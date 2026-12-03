@@ -22,10 +22,21 @@ function parseForm(formData: FormData) {
   } catch {
     return { success: false as const, errors: { initialBalance: "Valor inválido. Ex.: 1.234,56" } };
   }
+  let creditLimit: number | null = null;
+  if (formData.get("type") === "credit_card") {
+    try {
+      creditLimit = parseBRL(String(formData.get("creditLimit") || "0"));
+    } catch {
+      return { success: false as const, errors: { creditLimit: "Valor inválido. Ex.: 1.234,56" } };
+    }
+  }
   const parsed = accountInput.safeParse({
     name: formData.get("name"),
     type: formData.get("type"),
     initialBalance,
+    creditLimit,
+    closingDay: Number(formData.get("closingDay")),
+    dueDay: Number(formData.get("dueDay")),
   });
   if (!parsed.success) {
     const errors: Record<string, string> = {};
@@ -42,8 +53,14 @@ export async function saveAccountAction(_prev: FormState, formData: FormData): P
 
   const id = formData.get("id");
   if (typeof id === "string" && id) {
+    if (!z.uuid().safeParse(id).success) return { ok: false, message: "Conta não encontrada." };
     const ok = await updateAccount(userId, id, parsed.data);
-    if (!ok) return { ok: false, message: "Conta não encontrada." };
+    if (!ok)
+      return {
+        ok: false,
+        message:
+          "Conta não encontrada ou tipo não pode ser alterado enquanto houver faturas, lançamentos vinculados ou recorrências.",
+      };
   } else {
     await createAccount(userId, parsed.data);
   }
@@ -54,6 +71,7 @@ export async function saveAccountAction(_prev: FormState, formData: FormData): P
 
 export async function archiveAccountAction(id: string): Promise<FormState> {
   const userId = await requireUserId();
+  if (!z.uuid().safeParse(id).success) return { ok: false, message: "Conta não encontrada." };
   const ok = await archiveAccount(userId, id);
   revalidatePath("/contas");
   revalidatePath("/painel");

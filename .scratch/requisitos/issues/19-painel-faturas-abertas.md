@@ -4,6 +4,6 @@
 
 **Blocked by:** 10 (Painel: resumo do mês), 13 (Compra à vista entra na fatura certa)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] E2E

@@ -1,17 +1,25 @@
 import "server-only";
 import { alias } from "drizzle-orm/pg-core";
-import { and, between, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { monthRange } from "@/domain/dates/dates";
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import {
+  planInstallments,
+  requiresClosedStatementConfirmation,
+  statementDates,
+  statementMonth,
+} from "@/domain/cards/cards";
+import { civilToday } from "@/domain/dates/dates";
 import { money, type Currency } from "@/domain/money/money";
 import { createTransferEntries } from "@/domain/transfers/transfers";
 import { db } from "@/server/db";
-import { accounts, categories, transactions } from "@/server/db/schema";
+import { accounts, categories, statements, transactions } from "@/server/db/schema";
 
-const manualKinds = ["income", "expense"] as const;
+const manualKinds = ["income", "expense", "refund"] as const;
 export type TransactionKind = (typeof manualKinds)[number];
 export type TransferInput = {
   sourceAccountId: string;
   destinationAccountId: string;
+  statementId?: string | null;
+  confirmClosedStatement?: boolean;
   date: string;
   amount: number;
   description: string;
@@ -26,6 +34,8 @@ export type TransactionInput = {
   amount: number;
   description: string;
   notes: string | null;
+  installments?: number;
+  confirmClosedStatement?: boolean;
 };
 
 export async function listTransactionsByMonth(
@@ -33,7 +43,6 @@ export async function listTransactionsByMonth(
   month: string,
   filters: { kind?: TransactionKind } = {},
 ) {
-  const { start, end } = monthRange(month);
   const parent = alias(categories, "parent_category");
   const rows = await db
     .select({
@@ -53,6 +62,7 @@ export async function listTransactionsByMonth(
       parentId: parent.id,
       parentName: parent.name,
       seriesId: transactions.seriesId,
+      statementId: transactions.statementId,
       transferGroupId: transactions.transferGroupId,
       transferSourceName: sql<
         string | null
@@ -66,6 +76,9 @@ export async function listTransactionsByMonth(
       transferDestinationId: sql<
         string | null
       >`(select transfer_destination.account_id from transactions transfer_destination where transfer_destination.transfer_group_id = ${transactions.transferGroupId} and transfer_destination.kind = 'transfer_in' limit 1)`,
+      transferStatementId: sql<
+        string | null
+      >`(select transfer_in.statement_id from transactions transfer_in where transfer_in.transfer_group_id = ${transactions.transferGroupId} and transfer_in.user_id = ${userId} and transfer_in.kind = 'transfer_in' limit 1)`,
       transferNotes: sql<
         string | null
       >`(select transfer_out.notes from transactions transfer_out where transfer_out.transfer_group_id = ${transactions.transferGroupId} and transfer_out.kind = 'transfer_out' limit 1)`,
@@ -80,8 +93,12 @@ export async function listTransactionsByMonth(
     .where(
       and(
         eq(transactions.userId, userId),
-        between(transactions.date, start, end),
-        filters.kind ? eq(transactions.kind, filters.kind) : undefined,
+        sql`coalesce(${transactions.referenceMonth}, substring(${transactions.date}::text, 1, 7)) = ${month}`,
+        filters.kind === "expense"
+          ? inArray(transactions.kind, ["expense", "refund"])
+          : filters.kind
+            ? eq(transactions.kind, filters.kind)
+            : undefined,
       ),
     )
     .orderBy(desc(transactions.date), desc(transactions.createdAt), desc(transactions.id));
@@ -115,13 +132,42 @@ async function saveTransaction(
   id?: string,
 ): Promise<WriteResult> {
   return db.transaction(async (tx) => {
+    // Leia a conta anterior sem bloquear e adquira todas as contas em ordem estável.
+    const [snapshot] = id
+      ? await tx
+          .select({ accountId: transactions.accountId })
+          .from(transactions)
+          .where(manualTransaction(userId, id))
+      : [];
+    if (id && !snapshot) return { ok: false, message: "Lançamento não encontrado." };
+    await tx
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(
+        and(
+          eq(accounts.userId, userId),
+          inArray(accounts.id, [
+            ...new Set([input.accountId, ...(snapshot ? [snapshot.accountId] : [])]),
+          ]),
+        ),
+      )
+      .orderBy(asc(accounts.id))
+      .for("update");
     const [existing] = id
       ? await tx.select().from(transactions).where(manualTransaction(userId, id)).for("update")
       : [];
-    if (id && !existing) return { ok: false, message: "Lançamento não encontrado." };
+    if (id && (!existing || existing.accountId !== snapshot?.accountId))
+      return { ok: false, message: "Lançamento alterado; tente novamente." };
 
     const [account] = await tx
-      .select({ id: accounts.id, archivedAt: accounts.archivedAt })
+      .select({
+        id: accounts.id,
+        archivedAt: accounts.archivedAt,
+        type: accounts.type,
+        closingDay: accounts.closingDay,
+        dueDay: accounts.dueDay,
+        creditLimit: accounts.creditLimit,
+      })
       .from(accounts)
       .where(
         and(
@@ -142,7 +188,7 @@ async function saveTransaction(
         and(
           eq(categories.id, input.categoryId),
           eq(categories.userId, userId),
-          eq(categories.kind, input.kind),
+          eq(categories.kind, input.kind === "refund" ? "expense" : input.kind),
         ),
       )
       .for("share");
@@ -150,10 +196,167 @@ async function saveTransaction(
       return { ok: false, message: "Escolha uma categoria disponível para este tipo." };
     }
 
+    const count = input.installments ?? 1;
+    if (
+      !Number.isInteger(count) ||
+      count < 1 ||
+      count > 24 ||
+      (count > 1 &&
+        (id ||
+          input.kind !== "expense" ||
+          account.type !== "credit_card" ||
+          !account.closingDay ||
+          !account.dueDay ||
+          input.amount < count))
+    )
+      return { ok: false, message: "Parcelamento inválido para esta conta ou valor." };
+    if (input.kind === "refund" && account.type !== "credit_card")
+      return { ok: false, message: "Estornos exigem uma conta cartão." };
+    const today = civilToday(new Date());
+    const preserveStatement =
+      !!existing &&
+      existing.accountId === input.accountId &&
+      existing.date === input.date &&
+      existing.kind === input.kind;
+    const isCard =
+      (input.kind === "expense" || input.kind === "refund") &&
+      account.type === "credit_card" &&
+      account.closingDay &&
+      account.dueDay &&
+      account.creditLimit;
+    const plan =
+      isCard && !preserveStatement
+        ? planInstallments(input.date, count, account.closingDay!, money(input.amount))
+        : [];
+    const months = plan.map((part) => part.statementMonth);
+    const locked =
+      existing?.statementId || months.length
+        ? await tx
+            .select()
+            .from(statements)
+            .where(
+              and(
+                eq(statements.userId, userId),
+                or(
+                  existing?.statementId ? eq(statements.id, existing.statementId) : undefined,
+                  months.length
+                    ? and(
+                        eq(statements.accountId, account.id),
+                        inArray(statements.referenceMonth, months),
+                      )
+                    : undefined,
+                ),
+              ),
+            )
+            .orderBy(asc(statements.id))
+            .for("update")
+        : [];
+    const closingDates: string[] = [];
+    const previous = locked.find((item) => item.id === existing?.statementId);
+    if (previous) closingDates.push(previous.closingDate);
+    for (const part of plan) {
+      const current = locked.find(
+        (item) => item.accountId === account.id && item.referenceMonth === part.statementMonth,
+      );
+      const proposed = statementDates(
+        part.statementMonth,
+        account.closingDay!,
+        account.dueDay!,
+      ).closingDate;
+      closingDates.push(current && current.closingDate <= today ? current.closingDate : proposed);
+    }
+    if (
+      input.confirmClosedStatement !== true &&
+      requiresClosedStatementConfirmation(today, closingDates)
+    )
+      return { ok: false, message: "Confirmo alterar uma fatura fechada: marque a confirmação." };
+    const fields = {
+      kind: input.kind,
+      accountId: input.accountId,
+      categoryId: input.categoryId,
+      date: input.date,
+      amount: input.amount,
+      description: input.description,
+      notes: input.notes,
+    };
+    if (count > 1 && account.closingDay && account.dueDay) {
+      let plan;
+      try {
+        plan = planInstallments(input.date, count, account.closingDay, money(input.amount));
+      } catch {
+        return { ok: false, message: "Data ou valor inválido para o parcelamento." };
+      }
+      const seriesId = crypto.randomUUID();
+      for (const [index, part] of plan.entries()) {
+        const dates = statementDates(part.statementMonth, account.closingDay, account.dueDay);
+        const today = civilToday(new Date());
+        const [statement] = await tx
+          .insert(statements)
+          .values({ userId, accountId: account.id, referenceMonth: part.statementMonth, ...dates })
+          .onConflictDoUpdate({
+            target: [statements.accountId, statements.referenceMonth],
+            set: {
+              closingDate: sql`case when ${statements.closingDate} > ${today} then ${dates.closingDate} else ${statements.closingDate} end`,
+              dueDate: sql`case when ${statements.closingDate} > ${today} then ${dates.dueDate} else ${statements.dueDate} end`,
+            },
+          })
+          .returning({ id: statements.id });
+        await tx.insert(transactions).values({
+          ...fields,
+          userId,
+          status: "posted",
+          currency: "BRL",
+          date: part.date,
+          amount: part.amount.amount,
+          referenceMonth: part.referenceMonth,
+          statementId: statement.id,
+          seriesId,
+          seriesIndex: index + 1,
+          description: `${input.description} (${index + 1}/${count})`,
+        });
+      }
+      return { ok: true };
+    }
+    let statementId: string | null = preserveStatement ? existing!.statementId : null;
+    let referenceMonth: string | null = preserveStatement ? existing!.referenceMonth : null;
+    if (
+      !preserveStatement &&
+      (input.kind === "expense" || input.kind === "refund") &&
+      account.type === "credit_card" &&
+      account.closingDay &&
+      account.dueDay &&
+      account.creditLimit
+    ) {
+      const month = statementMonth(input.date, account.closingDay);
+      const dates = statementDates(month, account.closingDay, account.dueDay);
+      const [statement] = await tx
+        .insert(statements)
+        .values({ userId, accountId: account.id, referenceMonth: month, ...dates })
+        .onConflictDoUpdate({
+          target: [statements.accountId, statements.referenceMonth],
+          set: {
+            closingDate: sql`case when ${statements.closingDate} > ${civilToday(new Date())} then ${dates.closingDate} else ${statements.closingDate} end`,
+            dueDate: sql`case when ${statements.closingDate} > ${civilToday(new Date())} then ${dates.dueDate} else ${statements.dueDate} end`,
+          },
+        })
+        .returning({ id: statements.id });
+      statementId = statement.id;
+      referenceMonth = input.date.slice(0, 7);
+    }
     if (id) {
-      await tx.update(transactions).set(input).where(manualTransaction(userId, id));
+      await tx
+        .update(transactions)
+        .set({ ...fields, statementId, referenceMonth })
+        .where(manualTransaction(userId, id));
     } else {
-      await tx.insert(transactions).values({ ...input, userId, status: "posted", currency: "BRL" });
+      await tx.insert(transactions).values({
+        ...fields,
+        userId,
+        status: "posted",
+        currency: "BRL",
+        statementId,
+        referenceMonth,
+      });
     }
     return { ok: true };
   });
@@ -167,12 +370,37 @@ export function updateTransaction(userId: string, id: string, input: Transaction
   return saveTransaction(userId, input, id);
 }
 
-export async function deleteTransaction(userId: string, id: string) {
-  const rows = await db
-    .delete(transactions)
-    .where(manualTransaction(userId, id))
-    .returning({ id: transactions.id });
-  return rows.length > 0;
+export async function deleteTransaction(
+  userId: string,
+  id: string,
+  confirmClosedStatement = false,
+) {
+  return db.transaction(async (tx) => {
+    const [entry] = await tx
+      .select()
+      .from(transactions)
+      .where(manualTransaction(userId, id))
+      .for("update");
+    if (!entry) return false;
+    if (entry.statementId) {
+      const [statement] = await tx
+        .select({ closingDate: statements.closingDate })
+        .from(statements)
+        .where(and(eq(statements.id, entry.statementId), eq(statements.userId, userId)))
+        .for("update");
+      if (
+        statement &&
+        !confirmClosedStatement &&
+        requiresClosedStatementConfirmation(civilToday(new Date()), [statement.closingDate])
+      )
+        return false;
+    }
+    const rows = await tx
+      .delete(transactions)
+      .where(manualTransaction(userId, id))
+      .returning({ id: transactions.id });
+    return rows.length > 0;
+  });
 }
 
 async function saveTransfer(
@@ -216,9 +444,17 @@ async function saveTransfer(
       return { ok: false, message: "Transferência incompleta; nenhuma alteração foi feita." };
     }
 
+    const existingStatementId = group.find((entry) => entry.statementId)?.statementId;
+    if (id && (input.statementId ?? null) !== (existingStatementId ?? null))
+      return { ok: false, message: "Pagamento inválido." };
     const accountIds = [input.sourceAccountId, input.destinationAccountId];
     const ownedAccounts = await tx
-      .select({ id: accounts.id, currency: accounts.currency, archivedAt: accounts.archivedAt })
+      .select({
+        id: accounts.id,
+        currency: accounts.currency,
+        archivedAt: accounts.archivedAt,
+        type: accounts.type,
+      })
       .from(accounts)
       .where(and(inArray(accounts.id, accountIds), eq(accounts.userId, userId)))
       .for("share");
@@ -226,7 +462,9 @@ async function saveTransfer(
       ownedAccounts.length !== 2 ||
       ownedAccounts.some(
         (account) =>
-          account.archivedAt && ![existing?.accountId, otherSide?.accountId].includes(account.id),
+          account.archivedAt &&
+          !(input.statementId && account.id === input.destinationAccountId) &&
+          ![existing?.accountId, otherSide?.accountId].includes(account.id),
       )
     ) {
       return { ok: false, message: "Escolha duas contas disponíveis." };
@@ -235,6 +473,46 @@ async function saveTransfer(
     const destination = ownedAccounts.find(
       ({ id: accountId }) => accountId === input.destinationAccountId,
     )!;
+    if (input.statementId) {
+      if (source.type === "credit_card" || destination.type !== "credit_card")
+        return { ok: false, message: "Escolha uma conta de origem e um cartão de destino." };
+      const [statement] = await tx
+        .select({ id: statements.id, closingDate: statements.closingDate })
+        .from(statements)
+        .where(
+          and(
+            eq(statements.id, input.statementId),
+            eq(statements.userId, userId),
+            eq(statements.accountId, destination.id),
+          ),
+        )
+        .for("update");
+      if (!statement) return { ok: false, message: "Fatura não encontrada para este cartão." };
+      if (
+        input.confirmClosedStatement !== true &&
+        requiresClosedStatementConfirmation(civilToday(new Date()), [statement.closingDate])
+      )
+        return { ok: false, message: "Confirmo alterar uma fatura fechada: marque a confirmação." };
+      const entries = await tx
+        .select({ kind: transactions.kind, amount: transactions.amount })
+        .from(transactions)
+        .where(and(eq(transactions.userId, userId), eq(transactions.statementId, statement.id)));
+      const remaining = entries.reduce(
+        (sum, entry) =>
+          sum +
+          (entry.kind === "expense"
+            ? entry.amount
+            : entry.kind === "refund" || entry.kind === "transfer_in"
+              ? -entry.amount
+              : 0),
+        0,
+      );
+      const oldPayment =
+        group.find((entry) => entry.kind === "transfer_in" && entry.statementId === statement.id)
+          ?.amount ?? 0;
+      if (input.amount > remaining + oldPayment)
+        return { ok: false, message: "O pagamento supera o restante da fatura." };
+    }
     let pair;
     try {
       pair = createTransferEntries({
@@ -260,16 +538,27 @@ async function saveTransfer(
       currency: source.currency,
       notes: input.notes,
       transferGroupId,
+      statementId: entry.kind === "transfer_in" ? (input.statementId ?? null) : null,
     }));
     if (id) {
       await tx
         .update(transactions)
         .set(values[0])
-        .where(eq(transactions.id, pair[0].kind === existing!.kind ? existing!.id : otherSide!.id));
+        .where(
+          and(
+            eq(transactions.userId, userId),
+            eq(transactions.id, pair[0].kind === existing!.kind ? existing!.id : otherSide!.id),
+          ),
+        );
       await tx
         .update(transactions)
         .set(values[1])
-        .where(eq(transactions.id, pair[1].kind === existing!.kind ? existing!.id : otherSide!.id));
+        .where(
+          and(
+            eq(transactions.userId, userId),
+            eq(transactions.id, pair[1].kind === existing!.kind ? existing!.id : otherSide!.id),
+          ),
+        );
     } else {
       await tx.insert(transactions).values(values);
     }
@@ -285,7 +574,7 @@ export function updateTransfer(userId: string, id: string, input: TransferInput)
   return saveTransfer(userId, input, id);
 }
 
-export async function deleteTransfer(userId: string, id: string) {
+export async function deleteTransfer(userId: string, id: string, confirmClosedStatement = false) {
   return db.transaction(async (tx) => {
     const [entry] = await tx
       .select({ transferGroupId: transactions.transferGroupId })
@@ -301,7 +590,7 @@ export async function deleteTransfer(userId: string, id: string) {
       .for("update");
     if (!entry?.transferGroupId) return false;
     const pair = await tx
-      .select({ id: transactions.id })
+      .select({ id: transactions.id, statementId: transactions.statementId })
       .from(transactions)
       .where(
         and(
@@ -311,6 +600,20 @@ export async function deleteTransfer(userId: string, id: string) {
       )
       .for("update");
     if (pair.length !== 2) return false;
+    const statementId = pair.find((item) => item.statementId)?.statementId;
+    if (statementId) {
+      const [statement] = await tx
+        .select({ closingDate: statements.closingDate })
+        .from(statements)
+        .where(and(eq(statements.id, statementId), eq(statements.userId, userId)))
+        .for("update");
+      if (
+        statement &&
+        !confirmClosedStatement &&
+        requiresClosedStatementConfirmation(civilToday(new Date()), [statement.closingDate])
+      )
+        return false;
+    }
     await tx
       .delete(transactions)
       .where(

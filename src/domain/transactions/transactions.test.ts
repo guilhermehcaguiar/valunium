@@ -37,3 +37,16 @@ test("identifica os dois lados de uma transferência", () => {
   expect(isTransfer({ kind: "expense" })).toBe(false);
   expect(isTransfer({ kind: "adjustment_out" })).toBe(false);
 });
+
+test("estorno reduz despesas e aumenta resultado", async () => {
+  const { summarizeMonth } = await import("./transactions");
+  expect(
+    summarizeMonth([
+      { kind: "refund", status: "posted", amount: { amount: 2000, currency: "BRL" } },
+    ]),
+  ).toEqual({
+    income: { amount: 0, currency: "BRL" },
+    expense: { amount: -2000, currency: "BRL" },
+    result: { amount: 2000, currency: "BRL" },
+  });
+});

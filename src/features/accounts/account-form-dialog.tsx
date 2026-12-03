@@ -21,7 +21,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ACCOUNT_TYPE_LABEL, ACCOUNT_TYPES, type AccountType } from "@/domain/accounts/account-types";
+import {
+  ACCOUNT_TYPE_LABEL,
+  ACCOUNT_TYPES,
+  type AccountType,
+} from "@/domain/accounts/account-types";
 import { saveAccountAction, type FormState } from "./actions";
 
 const typeItems = ACCOUNT_TYPES.map((value) => ({ value, label: ACCOUNT_TYPE_LABEL[value] }));
@@ -32,6 +36,9 @@ export interface AccountFormValues {
   type: AccountType;
   /** Saldo inicial já formatado para edição, ex.: "1.234,56". */
   initialBalance: string;
+  creditLimit?: string;
+  closingDay?: number | null;
+  dueDay?: number | null;
 }
 
 export function AccountFormDialog({
@@ -45,19 +52,23 @@ export function AccountFormDialog({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
+  const [type, setType] = useState<AccountType>(account?.type ?? "checking");
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const open = controlledOpen ?? uncontrolledOpen;
   const setOpen = onOpenChange ?? setUncontrolledOpen;
-  const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
-    const result = await saveAccountAction(prev, formData);
-    if (result.ok) {
-      setOpen(false);
-      toast.success(account ? "Conta atualizada." : "Conta criada.");
-    } else if (result.message) {
-      toast.error(result.message);
-    }
-    return result;
-  }, { ok: false });
+  const [state, action, pending] = useActionState<FormState, FormData>(
+    async (prev, formData) => {
+      const result = await saveAccountAction(prev, formData);
+      if (result.ok) {
+        setOpen(false);
+        toast.success(account ? "Conta atualizada." : "Conta criada.");
+      } else if (result.message) {
+        toast.error(result.message);
+      }
+      return result;
+    },
+    { ok: false },
+  );
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -87,7 +98,14 @@ export function AccountFormDialog({
             </Field>
             <Field data-invalid={!!state.errors?.type}>
               <FieldLabel htmlFor="account-type">Tipo</FieldLabel>
-              <Select name="type" items={typeItems} defaultValue={account?.type ?? "checking"}>
+              <Select
+                name="type"
+                items={typeItems}
+                value={type}
+                onValueChange={(value) => {
+                  if (value) setType(value as AccountType);
+                }}
+              >
                 <SelectTrigger id="account-type" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
@@ -101,6 +119,45 @@ export function AccountFormDialog({
               </Select>
               <FieldError>{state.errors?.type}</FieldError>
             </Field>
+            {type === "credit_card" && (
+              <>
+                <Field>
+                  <FieldLabel htmlFor="card-limit">Limite (R$)</FieldLabel>
+                  <Input
+                    id="card-limit"
+                    name="creditLimit"
+                    inputMode="decimal"
+                    defaultValue={account?.creditLimit}
+                    required
+                  />
+                  <FieldError>{state.errors?.creditLimit}</FieldError>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="closing-day">Dia de fechamento</FieldLabel>
+                  <Input
+                    id="closing-day"
+                    name="closingDay"
+                    type="number"
+                    min="1"
+                    max="31"
+                    defaultValue={account?.closingDay ?? ""}
+                    required
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="due-day">Dia de vencimento</FieldLabel>
+                  <Input
+                    id="due-day"
+                    name="dueDay"
+                    type="number"
+                    min="1"
+                    max="31"
+                    defaultValue={account?.dueDay ?? ""}
+                    required
+                  />
+                </Field>
+              </>
+            )}
             <Field data-invalid={!!state.errors?.initialBalance}>
               <FieldLabel htmlFor="account-initial">Saldo inicial (R$)</FieldLabel>
               <Input

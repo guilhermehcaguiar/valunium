@@ -15,9 +15,11 @@ import {
 } from "@/domain/dates/dates";
 import { formatMoney, type Money } from "@/domain/money/money";
 import { groupTransactionsByDay, summarizeMonth } from "@/domain/transactions/transactions";
+import { ConfirmScheduled } from "@/features/recurrences/confirm-scheduled";
 import { TransactionRowActions } from "@/features/transactions/transaction-row-actions";
 import { cn } from "@/lib/utils";
 import { requireUserId } from "@/server/auth";
+import { ensureRecurrenceHorizon } from "@/server/recurrences";
 import { listTransactionOptions } from "@/server/transaction-options";
 import { listTransactionsByMonth } from "@/server/transactions";
 
@@ -55,13 +57,18 @@ async function TransactionsPage({ searchParams }: Pick<PageProps<"/lancamentos">
   const today = civilToday(new Date());
   const month = typeof mes === "string" && isReferenceMonth(mes) ? mes : referenceMonth(today);
   const kind = tipo === "income" || tipo === "expense" ? tipo : undefined;
+  await ensureRecurrenceHorizon(userId);
   const [entries, options] = await Promise.all([
     listTransactionsByMonth(userId, month),
     listTransactionOptions(userId),
   ]);
   const summary = summarizeMonth(entries);
   const groups = groupTransactionsByDay(
-    kind ? entries.filter((entry) => entry.kind === kind) : entries,
+    kind
+      ? entries.filter(
+          (entry) => entry.kind === kind || (kind === "expense" && entry.kind === "refund"),
+        )
+      : entries,
   );
   const previous = shiftMonth(month, -1);
   const next = shiftMonth(month, 1);
@@ -160,12 +167,17 @@ async function TransactionsPage({ searchParams }: Pick<PageProps<"/lancamentos">
                 {entries.map((entry) => {
                   const effect = balanceEffect({ ...entry, status: "posted" });
                   const Icon = effect.amount > 0 ? ArrowDownLeft : ArrowUpRight;
+                  // Recorrência nunca fica em cartão: item de série sem fatura é recorrência
+                  // (editado com escopo); parcelas (com fatura) ficam para o fluxo delas.
+                  const recurrenceItem = !!entry.seriesId;
                   const editable =
-                    entry.status === "posted" &&
-                    !entry.seriesId &&
-                    (entry.transferGroupId !== null ||
-                      entry.kind === "expense" ||
-                      entry.kind === "income");
+                    recurrenceItem ||
+                    (entry.status === "posted" &&
+                      !entry.seriesId &&
+                      (entry.transferGroupId !== null ||
+                        entry.kind === "expense" ||
+                        entry.kind === "income" ||
+                        entry.kind === "refund"));
                   const isAdjustment =
                     entry.kind === "adjustment_in" || entry.kind === "adjustment_out";
                   const transferOut = entry.kind === "transfer_out";
@@ -189,7 +201,8 @@ async function TransactionsPage({ searchParams }: Pick<PageProps<"/lancamentos">
                             !isAdjustment && entry.parentName,
                             !isAdjustment && entry.categoryName,
                             transferRoute ? `Transferência · ${transferRoute}` : entry.accountName,
-                            entry.status === "scheduled" && "Previsto",
+                            entry.status === "scheduled" &&
+                              (entry.date < today ? "Em atraso" : "Previsto"),
                           ]
                             .filter(Boolean)
                             .join(" · ")}
@@ -203,6 +216,13 @@ async function TransactionsPage({ searchParams }: Pick<PageProps<"/lancamentos">
                       >
                         {transferRoute ? formatMoney(entry.amount) : signedAmount(effect)}
                       </span>
+                      {entry.status === "scheduled" && (
+                        <ConfirmScheduled
+                          id={entry.id}
+                          date={entry.date}
+                          amount={entry.amount.amount}
+                        />
+                      )}
                       {editable && (!entry.transferGroupId || transferOut) && (
                         <div className="col-start-3 row-span-2 row-start-1">
                           <TransactionRowActions

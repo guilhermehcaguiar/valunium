@@ -1,12 +1,14 @@
 import "server-only";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import { civilToday, monthRange } from "@/domain/dates/dates";
+import { statementDates, statementMonth, validateCard } from "@/domain/cards/cards";
 import { ACCOUNT_TYPES } from "@/domain/accounts/account-types";
 import { add, money, type Money } from "@/domain/money/money";
 import { createBalanceAdjustment } from "@/domain/adjustments/adjustments";
 import { computeBalance, type EntryKind, type EntryStatus } from "@/domain/balance/balance";
 import { db } from "@/server/db";
-import { accounts, transactions } from "@/server/db/schema";
+import { accounts, recurrences, statements, transactions } from "@/server/db/schema";
 
 export type AccountWithBalance = {
   id: string;
@@ -14,16 +16,29 @@ export type AccountWithBalance = {
   type: (typeof ACCOUNT_TYPES)[number];
   initialBalance: Money;
   balance: Money;
+  projectedBalance?: Money;
+  creditLimit: number | null;
+  closingDay: number | null;
+  dueDay: number | null;
 };
 
 /**
  * Lista as contas ativas do usuário com saldo derivado: saldo inicial + efeito
  * dos lançamentos efetivados (mesma regra de `computeBalance`, agregada no banco).
  */
-export async function listAccounts(userId: string): Promise<AccountWithBalance[]> {
+export async function listAccounts(
+  userId: string,
+  projectionMonth?: string,
+): Promise<AccountWithBalance[]> {
   const effect = sql<string>`coalesce(sum(case
       when ${transactions.status} <> 'posted' then 0
-      when ${transactions.kind} in ('income', 'transfer_in', 'adjustment_in') then ${transactions.amount}
+      when ${transactions.kind} in ('income', 'refund', 'transfer_in', 'adjustment_in') then ${transactions.amount}
+      else -${transactions.amount} end), 0)`;
+
+  const end = projectionMonth ? monthRange(projectionMonth).end : null;
+  const scheduledEffect = sql<string>`coalesce(sum(case
+      when ${transactions.status} <> 'scheduled' or ${transactions.date} > ${end} then 0
+      when ${transactions.kind} in ('income', 'refund', 'transfer_in', 'adjustment_in') then ${transactions.amount}
       else -${transactions.amount} end), 0)`;
 
   const rows = await db
@@ -33,7 +48,11 @@ export async function listAccounts(userId: string): Promise<AccountWithBalance[]
       type: accounts.type,
       currency: accounts.currency,
       initialBalance: accounts.initialBalance,
+      creditLimit: accounts.creditLimit,
+      closingDay: accounts.closingDay,
+      dueDay: accounts.dueDay,
       effect,
+      scheduledEffect,
     })
     .from(accounts)
     .leftJoin(
@@ -51,8 +70,17 @@ export async function listAccounts(userId: string): Promise<AccountWithBalance[]
       id: r.id,
       name: r.name,
       type: r.type,
+      creditLimit: r.creditLimit,
+      closingDay: r.closingDay,
+      dueDay: r.dueDay,
       initialBalance,
       balance: add(initialBalance, money(Number(r.effect), currency)),
+      projectedBalance: projectionMonth
+        ? add(
+            add(initialBalance, money(Number(r.effect), currency)),
+            money(Number(r.scheduledEffect), currency),
+          )
+        : undefined,
     };
   });
 }
@@ -115,28 +143,129 @@ export async function createBalanceAdjustmentEntry(
   });
 }
 
-export const accountInput = z.object({
-  name: z.string().trim().min(1, "Informe um nome.").max(60, "Use até 60 caracteres."),
-  type: z.enum(ACCOUNT_TYPES, { error: "Escolha um tipo." }),
-  initialBalance: z.number().int(),
-});
+export const accountInput = z
+  .object({
+    name: z.string().trim().min(1, "Informe um nome.").max(60, "Use até 60 caracteres."),
+    type: z.enum(ACCOUNT_TYPES, { error: "Escolha um tipo." }),
+    initialBalance: z.number().int(),
+    creditLimit: z.number().nullable().optional(),
+    closingDay: z.number().nullable().optional(),
+    dueDay: z.number().nullable().optional(),
+  })
+  .superRefine((input, ctx) => {
+    if (
+      input.type === "credit_card" &&
+      !validateCard({
+        creditLimit: input.creditLimit ?? 0,
+        closingDay: input.closingDay ?? 0,
+        dueDay: input.dueDay ?? 0,
+      })
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["creditLimit"],
+        message: "Informe limite positivo e dias entre 1 e 31.",
+      });
+    }
+  });
 export type AccountInput = z.infer<typeof accountInput>;
 
 export async function createAccount(userId: string, input: AccountInput) {
   const [row] = await db
     .insert(accounts)
-    .values({ userId, ...input })
+    .values({
+      userId,
+      ...input,
+      creditLimit: input.type === "credit_card" ? input.creditLimit : null,
+      closingDay: input.type === "credit_card" ? input.closingDay : null,
+      dueDay: input.type === "credit_card" ? input.dueDay : null,
+    })
     .returning({ id: accounts.id });
   return row;
 }
 
 export async function updateAccount(userId: string, id: string, input: AccountInput) {
-  const res = await db
-    .update(accounts)
-    .set(input)
-    .where(and(eq(accounts.id, id), eq(accounts.userId, userId)))
-    .returning({ id: accounts.id });
-  return res.length > 0;
+  return db.transaction(async (tx) => {
+    const [account] = await tx
+      .select()
+      .from(accounts)
+      .where(and(eq(accounts.id, id), eq(accounts.userId, userId)))
+      .for("update");
+    if (!account) return false;
+    if ((account.type === "credit_card") !== (input.type === "credit_card")) {
+      const [statement] = await tx
+        .select({ id: statements.id })
+        .from(statements)
+        .where(and(eq(statements.userId, userId), eq(statements.accountId, id)))
+        .limit(1);
+      const [entry] = await tx
+        .select({ id: transactions.id })
+        .from(transactions)
+        .where(
+          and(
+            eq(transactions.userId, userId),
+            eq(transactions.accountId, id),
+            sql`${transactions.statementId} is not null`,
+          ),
+        )
+        .limit(1);
+      const [recurrence] = await tx
+        .select({ id: recurrences.id })
+        .from(recurrences)
+        .where(and(eq(recurrences.userId, userId), eq(recurrences.accountId, id)))
+        .limit(1);
+      if (statement || entry || recurrence) return false;
+    }
+    await tx
+      .update(accounts)
+      .set({
+        ...input,
+        creditLimit: input.type === "credit_card" ? input.creditLimit : null,
+        closingDay: input.type === "credit_card" ? input.closingDay : null,
+        dueDay: input.type === "credit_card" ? input.dueDay : null,
+      })
+      .where(and(eq(accounts.id, id), eq(accounts.userId, userId)));
+    if (
+      account.type === "credit_card" &&
+      !account.closingDay &&
+      input.type === "credit_card" &&
+      input.closingDay &&
+      input.dueDay
+    ) {
+      const entries = await tx
+        .select()
+        .from(transactions)
+        .where(
+          and(
+            eq(transactions.userId, userId),
+            eq(transactions.accountId, id),
+            sql`${transactions.kind} in ('expense', 'refund')`,
+            isNull(transactions.statementId),
+          ),
+        );
+      for (const entry of entries) {
+        const month = statementMonth(entry.date, input.closingDay);
+        const dates = statementDates(month, input.closingDay, input.dueDay);
+        const today = civilToday(new Date());
+        const [statement] = await tx
+          .insert(statements)
+          .values({ userId, accountId: id, referenceMonth: month, ...dates })
+          .onConflictDoUpdate({
+            target: [statements.accountId, statements.referenceMonth],
+            set: {
+              closingDate: sql`case when ${statements.closingDate} > ${today} then ${dates.closingDate} else ${statements.closingDate} end`,
+              dueDate: sql`case when ${statements.closingDate} > ${today} then ${dates.dueDate} else ${statements.dueDate} end`,
+            },
+          })
+          .returning({ id: statements.id });
+        await tx
+          .update(transactions)
+          .set({ statementId: statement.id, referenceMonth: entry.date.slice(0, 7) })
+          .where(and(eq(transactions.id, entry.id), eq(transactions.userId, userId)));
+      }
+    }
+    return true;
+  });
 }
 
 /** Contas não são excluídas, apenas arquivadas (PRD §4.1). */

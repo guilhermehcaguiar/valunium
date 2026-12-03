@@ -9,6 +9,8 @@ const authFile = "playwright/.auth/user.json";
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
+  // Mais workers que isso só disputam o mesmo `next dev` + Neon e geram falhas de tempo.
+  workers: process.env.CI ? 2 : 4,
   // Fluxos longos contra `next dev` + Neon passam de 30s quando vários specs rodam em paralelo.
   timeout: 60_000,
   // Actions no `next dev` levam alguns segundos sob carga paralela (várias idas ao Neon).

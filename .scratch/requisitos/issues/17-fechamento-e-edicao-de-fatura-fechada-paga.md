@@ -4,7 +4,7 @@
 
 **Blocked by:** 13 (Compra à vista entra na fatura certa), 15 (Pagamento de fatura (total e parcial))
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Domínio testado
 - [ ] Confirmação explícita

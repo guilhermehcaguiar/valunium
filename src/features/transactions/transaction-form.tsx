@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -17,7 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/domain/money/money";
 import type { CategoryTreeItem } from "@/domain/categories/tree";
 import type { TransactionRow } from "@/server/transactions";
-import { saveTransactionAction, type TransactionFormState } from "./actions";
+import { getCardAccountIds, saveTransactionAction, type TransactionFormState } from "./actions";
 
 export type AccountOption = { id: string; name: string };
 
@@ -30,6 +30,7 @@ export type TransactionOptions = {
 export const transactionKindLabels = {
   expense: "Despesa",
   income: "Receita",
+  refund: "Estorno",
   transfer: "Transferência",
 } as const;
 type FormKind = keyof typeof transactionKindLabels;
@@ -42,23 +43,41 @@ export function TransactionForm({
   transaction,
   onSaved,
   onCancel,
+  statementPayment,
 }: TransactionOptions & {
   today: string;
+  statementPayment?: { id: string; destinationId: string; amount: string };
   transaction?: TransactionRow;
   onSaved: (month: string) => void;
   onCancel: () => void;
 }) {
+  const [installments, setInstallments] = useState("1");
   const [kind, setKind] = useState<FormKind>(
-    transaction?.transferGroupId
+    statementPayment || transaction?.transferGroupId
       ? "transfer"
-      : transaction?.kind === "income"
-        ? "income"
-        : "expense",
+      : transaction?.kind === "refund"
+        ? "refund"
+        : transaction?.kind === "income"
+          ? "income"
+          : "expense",
   );
+  const [cardIds, setCardIds] = useState<string[]>([]);
+  const [accountId, setAccountId] = useState(
+    transaction?.accountId ?? (accounts.length === 1 ? accounts[0].id : null),
+  );
+  useEffect(() => {
+    getCardAccountIds().then(setCardIds);
+  }, []);
+  const isCard =
+    !!accountId &&
+    (cardIds.includes(accountId) ||
+      (transaction?.kind === "refund" && transaction.accountId === accountId));
   const [categoryId, setCategoryId] = useState(transaction?.categoryId ?? null);
   const [fields, setFields] = useState({
-    amount: transaction ? formatMoney(transaction.amount).replace(/^R\$\s*/, "") : "",
-    description: transaction?.description ?? "",
+    amount:
+      statementPayment?.amount ??
+      (transaction ? formatMoney(transaction.amount).replace(/^R\$\s*/, "") : ""),
+    description: statementPayment ? "Pagamento de fatura" : (transaction?.description ?? ""),
     date: transaction?.date ?? today,
     notes: transaction?.transferGroupId
       ? (transaction.transferNotes ?? "")
@@ -116,28 +135,41 @@ export function TransactionForm({
 
   return (
     <form action={action} className="grid min-w-0 gap-4">
+      {(statementPayment?.id || transaction?.transferStatementId) && (
+        <input
+          type="hidden"
+          name="statementId"
+          value={statementPayment?.id ?? transaction?.transferStatementId ?? ""}
+        />
+      )}
       {transaction && <input type="hidden" name="id" value={transaction.id} />}
-      <fieldset className="bg-muted grid grid-cols-3 gap-1 rounded-xl p-1">
+      <fieldset
+        disabled={!!statementPayment}
+        className="bg-muted grid grid-cols-3 gap-1 rounded-xl p-1"
+      >
         <legend className="sr-only">Tipo de lançamento</legend>
-        {(["expense", "income", "transfer"] as const).map((value) => (
-          <label key={value} className="cursor-pointer">
-            <input
-              type="radio"
-              name="kind"
-              value={value}
-              checked={kind === value}
-              onChange={() => {
-                setKind(value);
-                setCategoryId(null);
-              }}
-              className="peer sr-only"
-            />
-            <span className="text-muted-foreground peer-checked:bg-background peer-checked:text-foreground peer-focus-visible:ring-ring block rounded-lg px-3 py-2 text-center peer-checked:shadow-sm peer-focus-visible:ring-2">
-              {transactionKindLabels[value]}
-            </span>
-          </label>
-        ))}
+        {(["expense", "income", "transfer", ...(isCard ? ["refund" as const] : [])] as const).map(
+          (value) => (
+            <label key={value} className="cursor-pointer">
+              <input
+                type="radio"
+                name="kind"
+                value={value}
+                checked={kind === value}
+                onChange={() => {
+                  setKind(value);
+                  setCategoryId(null);
+                }}
+                className="peer sr-only"
+              />
+              <span className="text-muted-foreground peer-checked:bg-background peer-checked:text-foreground peer-focus-visible:ring-ring block rounded-lg px-3 py-2 text-center peer-checked:shadow-sm peer-focus-visible:ring-2">
+                {transactionKindLabels[value]}
+              </span>
+            </label>
+          ),
+        )}
       </fieldset>
+      {statementPayment && <input type="hidden" name="kind" value="transfer" />}
       <Field>
         <FieldLabel htmlFor="transaction-amount">Valor (R$)</FieldLabel>
         <Input
@@ -215,11 +247,11 @@ export function TransactionForm({
             items={accountItems}
             required
             name="accountId"
-            defaultValue={
-              transaction?.transferGroupId
-                ? (transaction.transferSourceId ?? transaction.accountId)
-                : (transaction?.accountId ?? (accounts.length === 1 ? accounts[0].id : null))
-            }
+            value={accountId}
+            onValueChange={(value) => {
+              setAccountId(value);
+              if (kind === "refund" && (!value || !cardIds.includes(value))) setKind("expense");
+            }}
           >
             <SelectTrigger
               id="transaction-account"
@@ -243,10 +275,12 @@ export function TransactionForm({
             <FieldLabel htmlFor="transaction-destination">Conta de destino</FieldLabel>
             <Select
               name="destinationAccountId"
+              readOnly={!!statementPayment}
               items={transferAccountItems}
               required
               defaultValue={
-                transaction?.transferGroupId ? (transaction.transferDestinationId ?? null) : null
+                statementPayment?.destinationId ??
+                (transaction?.transferGroupId ? (transaction.transferDestinationId ?? null) : null)
               }
             >
               <SelectTrigger
@@ -282,6 +316,21 @@ export function TransactionForm({
           <FieldError>{state.errors?.date}</FieldError>
         </Field>
       </div>
+      {isCard && kind === "expense" && !transaction && (
+        <Field>
+          <FieldLabel htmlFor="installments">Parcelas</FieldLabel>
+          <Input
+            id="installments"
+            name="installments"
+            type="number"
+            min={1}
+            max={24}
+            value={installments}
+            onChange={(event) => setInstallments(event.target.value)}
+          />
+          <FieldError>{state.errors?.installments}</FieldError>
+        </Field>
+      )}
       <Field>
         <FieldLabel htmlFor="transaction-notes">
           Observação <span className="text-muted-foreground">(opcional)</span>
@@ -297,6 +346,12 @@ export function TransactionForm({
         />
         <FieldError>{state.errors?.notes}</FieldError>
       </Field>
+      {
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="confirmClosedStatement" /> Confirmo alterar uma fatura
+          fechada
+        </label>
+      }
       {state.message && (
         <p role="alert" className="text-destructive text-sm">
           {state.message}
