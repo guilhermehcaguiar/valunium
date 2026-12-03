@@ -1,5 +1,7 @@
 # Valunium — contexto para agentes
 
+@AGENTS.md
+
 Sistema web de controle financeiro pessoal, multi-usuário, pt-BR/BRL. Leia antes de trabalhar:
 - `docs/PRD.md` — escopo, regras de negócio e roadmap (fonte da verdade)
 - `docs/GLOSSARY.md` — use exatamente esses termos no código e na UI

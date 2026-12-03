@@ -1,0 +1,200 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@clerk/ui/themes/shadcn.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-geist-sans);
+  --font-display: var(--font-instrument-serif);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-gold: var(--gold);
+  --color-gold-bright: var(--gold-bright);
+  --color-gold-soft: var(--gold-soft);
+  --color-gold-line: var(--gold-line);
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-negative: var(--negative);
+  --color-negative-soft: var(--negative-soft);
+  --color-chart-6: var(--chart-6);
+  --shadow-card: var(--shadow-card);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+ * Design tokens do Valunium — ver docs/DESIGN.md.
+ * Dourado = identidade (primary). Verde/vermelho = apenas valores (positive/negative).
+ */
+:root {
+  --radius: 0.875rem;
+
+  --background: #f6f4ef;
+  --foreground: #16181d;
+  --card: #ffffff;
+  --card-foreground: #16181d;
+  --popover: #ffffff;
+  --popover-foreground: #16181d;
+  --surface-2: #faf8f4;
+  --surface-3: #f2efe8;
+
+  --primary: #a87b22;
+  --primary-foreground: #fffdf7;
+  --gold: #a87b22;
+  --gold-bright: #c79a3e;
+  --gold-soft: rgb(184 137 46 / 0.11);
+  --gold-line: rgb(168 123 34 / 0.35);
+
+  --secondary: #f2efe8;
+  --secondary-foreground: #16181d;
+  --muted: #f2efe8;
+  --muted-foreground: #777b84;
+  --accent: #f2efe8;
+  --accent-foreground: #16181d;
+
+  --positive: #1e8a5a;
+  --positive-soft: rgb(30 138 90 / 0.1);
+  --negative: #c44532;
+  --negative-soft: rgb(196 69 50 / 0.09);
+  --destructive: #c44532;
+
+  --border: #e9e5dc;
+  --input: #dcd6c9;
+  --ring: #a87b22;
+
+  --chart-1: #b8892e;
+  --chart-2: #4f74b8;
+  --chart-3: #2e9c8a;
+  --chart-4: #c2668a;
+  --chart-5: #7e66c2;
+  --chart-6: #9a9da4;
+
+  --sidebar: #f6f4ef;
+  --sidebar-foreground: #41444c;
+  --sidebar-primary: #a87b22;
+  --sidebar-primary-foreground: #fffdf7;
+  --sidebar-accent: #ffffff;
+  --sidebar-accent-foreground: #16181d;
+  --sidebar-border: #e9e5dc;
+  --sidebar-ring: #a87b22;
+
+  --shadow-card: 0 1px 2px rgb(22 24 29 / 0.04), 0 8px 24px -14px rgb(22 24 29 / 0.18);
+  --glow: radial-gradient(1200px 600px at 85% -10%, rgb(184 137 46 / 0.1), transparent 60%);
+}
+
+.dark {
+  --background: #0d0e11;
+  --foreground: #edebe6;
+  --card: #15171b;
+  --card-foreground: #edebe6;
+  --popover: #1b1e23;
+  --popover-foreground: #edebe6;
+  --surface-2: #1b1e23;
+  --surface-3: #22262c;
+
+  --primary: #d4a84b;
+  --primary-foreground: #1a1408;
+  --gold: #d4a84b;
+  --gold-bright: #e9c77a;
+  --gold-soft: rgb(212 168 75 / 0.12);
+  --gold-line: rgb(212 168 75 / 0.35);
+
+  --secondary: #22262c;
+  --secondary-foreground: #edebe6;
+  --muted: #22262c;
+  --muted-foreground: #80848d;
+  --accent: #1b1e23;
+  --accent-foreground: #edebe6;
+
+  --positive: #45c08a;
+  --positive-soft: rgb(69 192 138 / 0.12);
+  --negative: #ee7462;
+  --negative-soft: rgb(238 116 98 / 0.12);
+  --destructive: #ee7462;
+
+  --border: #252930;
+  --input: #323741;
+  --ring: #d4a84b;
+
+  --chart-1: #d4a84b;
+  --chart-2: #7c9cd6;
+  --chart-3: #5fbfae;
+  --chart-4: #d88aa6;
+  --chart-5: #a08bd9;
+  --chart-6: #8c8f96;
+
+  --sidebar: #0d0e11;
+  --sidebar-foreground: #b4b6bc;
+  --sidebar-primary: #d4a84b;
+  --sidebar-primary-foreground: #1a1408;
+  --sidebar-accent: #1b1e23;
+  --sidebar-accent-foreground: #edebe6;
+  --sidebar-border: #252930;
+  --sidebar-ring: #d4a84b;
+
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 10px 30px -12px rgb(0 0 0 / 0.6);
+  --glow: radial-gradient(1200px 600px at 85% -10%, rgb(212 168 75 / 0.07), transparent 60%);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    background-image: var(--glow);
+    background-attachment: fixed;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+@layer utilities {
+  /* Valores monetários: sempre com algarismos tabulares. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  .bg-gold-gradient {
+    background-image: linear-gradient(180deg, var(--gold-bright), var(--gold));
+  }
+}
