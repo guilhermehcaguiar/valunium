@@ -34,7 +34,10 @@ export async function listAccounts(userId: string): Promise<AccountWithBalance[]
       effect,
     })
     .from(accounts)
-    .leftJoin(transactions, eq(transactions.accountId, accounts.id))
+    .leftJoin(
+      transactions,
+      and(eq(transactions.accountId, accounts.id), eq(transactions.userId, userId)),
+    )
     .where(and(eq(accounts.userId, userId), isNull(accounts.archivedAt)))
     .groupBy(accounts.id)
     .orderBy(asc(accounts.createdAt));

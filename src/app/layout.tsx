@@ -22,7 +22,7 @@ export const metadata: Metadata = {
     "Controle financeiro pessoal: contas, cartões com faturas e parcelas, orçamentos e metas.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children, transaction }: LayoutProps<"/">) {
   return (
     <html
       lang="pt-BR"
@@ -40,6 +40,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           <ThemeProvider>
             {children}
+            {transaction}
             <Toaster position="top-center" />
           </ThemeProvider>
         </ClerkProvider>
