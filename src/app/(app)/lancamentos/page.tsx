@@ -163,8 +163,15 @@ async function TransactionsPage({ searchParams }: Pick<PageProps<"/lancamentos">
                   const editable =
                     entry.status === "posted" &&
                     !entry.seriesId &&
-                    !entry.transferGroupId &&
-                    (entry.kind === "expense" || entry.kind === "income");
+                    (entry.transferGroupId !== null ||
+                      entry.kind === "expense" ||
+                      entry.kind === "income");
+                  const isAdjustment =
+                    entry.kind === "adjustment_in" || entry.kind === "adjustment_out";
+                  const transferOut = entry.kind === "transfer_out";
+                  const transferRoute = entry.transferGroupId
+                    ? `${entry.transferSourceName ?? entry.accountName} → ${entry.transferDestinationName ?? "conta removida"}`
+                    : null;
                   return (
                     <li
                       key={entry.id}
@@ -174,12 +181,14 @@ async function TransactionsPage({ searchParams }: Pick<PageProps<"/lancamentos">
                         <Icon className="size-4" aria-hidden="true" />
                       </span>
                       <div className="min-w-0 sm:flex-1">
-                        <p className="text-sm font-medium wrap-break-word">{entry.description}</p>
+                        <p className="text-sm font-medium wrap-break-word">
+                          {isAdjustment ? "Ajuste de saldo" : entry.description}
+                        </p>
                         <p className="text-muted-foreground text-xs wrap-break-word">
                           {[
-                            entry.parentName,
-                            entry.categoryName,
-                            entry.accountName,
+                            !isAdjustment && entry.parentName,
+                            !isAdjustment && entry.categoryName,
+                            transferRoute ? `Transferência · ${transferRoute}` : entry.accountName,
                             entry.status === "scheduled" && "Previsto",
                           ]
                             .filter(Boolean)
@@ -189,12 +198,12 @@ async function TransactionsPage({ searchParams }: Pick<PageProps<"/lancamentos">
                       <span
                         className={cn(
                           "tabular col-start-2 row-start-2 text-sm font-medium sm:shrink-0",
-                          valueColor(effect),
+                          transferRoute ? "text-muted-foreground" : valueColor(effect),
                         )}
                       >
-                        {signedAmount(effect)}
+                        {transferRoute ? formatMoney(entry.amount) : signedAmount(effect)}
                       </span>
-                      {editable && (
+                      {editable && (!entry.transferGroupId || transferOut) && (
                         <div className="col-start-3 row-span-2 row-start-1">
                           <TransactionRowActions
                             transaction={entry}

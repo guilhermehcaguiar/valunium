@@ -7,6 +7,8 @@ import {
   archiveCategory,
   categoryName,
   createCategory,
+  listMergeTargets,
+  mergeCategories,
   renameCategory,
 } from "@/server/categories";
 
@@ -46,5 +48,26 @@ export async function archiveCategoryAction(id: string): Promise<CategoryFormSta
   const userId = await requireUserId();
   const result = await archiveCategory(userId, id);
   revalidatePath("/categorias");
+  return result.ok ? { ok: true } : { ok: false, error: result.message };
+}
+
+export async function mergeTargetsAction() {
+  const userId = await requireUserId();
+  return listMergeTargets(userId);
+}
+
+export async function mergeCategoryAction(
+  sourceId: string,
+  targetId: string,
+): Promise<CategoryFormState> {
+  const userId = await requireUserId();
+  const ids = z.tuple([z.uuid(), z.uuid()]).safeParse([sourceId, targetId]);
+  if (!ids.success) return { ok: false, error: "Categoria não encontrada." };
+  const result = await mergeCategories(userId, ...ids.data);
+  if (result.ok) {
+    revalidatePath("/categorias");
+    revalidatePath("/lancamentos");
+    revalidatePath("/painel");
+  }
   return result.ok ? { ok: true } : { ok: false, error: result.message };
 }

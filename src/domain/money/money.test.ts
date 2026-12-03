@@ -9,6 +9,7 @@ import {
   split,
   subtract,
   sum,
+  toInputText,
 } from "./money";
 
 describe("money", () => {
@@ -74,6 +75,19 @@ describe("formatação e parsing pt-BR", () => {
   it("formata em reais", () => {
     expect(plain(formatMoney(money(123456)))).toBe("R$ 1.234,56");
     expect(plain(formatMoney(money(-5)))).toBe("-R$ 0,05");
+  });
+
+  it("formata valores grandes sem perder centavos", () => {
+    expect(plain(formatMoney(money(Number.MAX_SAFE_INTEGER)))).toBe("R$ 90.071.992.547.409,91");
+    expect(plain(formatMoney(money(-Number.MAX_SAFE_INTEGER)))).toBe("-R$ 90.071.992.547.409,91");
+  });
+
+  it("formata textos de edição sem símbolo de moeda", () => {
+    expect(toInputText(Number.MAX_SAFE_INTEGER)).toBe("90.071.992.547.409,91");
+    expect(toInputText(-Number.MAX_SAFE_INTEGER)).toBe("-90.071.992.547.409,91");
+    expect(toInputText(0)).toBe("0,00");
+    expect(toInputText(1)).toBe("0,01");
+    expect(toInputText(-5)).toBe("-0,05");
   });
 
   it("interpreta entradas digitadas pelo usuário", () => {

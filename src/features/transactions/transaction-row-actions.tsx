@@ -12,7 +12,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { TransactionRow } from "@/server/transactions";
-import { deleteTransactionAction, type TransactionFormState } from "./actions";
+import {
+  deleteTransactionAction,
+  deleteTransferAction,
+  type TransactionFormState,
+} from "./actions";
 import { TransactionDialog } from "./transaction-dialog";
 import { TransactionForm, type TransactionOptions } from "./transaction-form";
 
@@ -54,7 +58,10 @@ export function TransactionRowActions({
         </DropdownMenuContent>
       </DropdownMenu>
       {mode === "edit" && (
-        <TransactionDialog title="Editar lançamento" onClose={close}>
+        <TransactionDialog
+          title={transaction.transferGroupId ? "Editar transferência" : "Editar lançamento"}
+          onClose={close}
+        >
           <TransactionForm
             {...options}
             today={today}
@@ -62,7 +69,11 @@ export function TransactionRowActions({
             onCancel={close}
             onSaved={(savedMonth) => {
               close();
-              toast.success("Lançamento atualizado.");
+              toast.success(
+                transaction.transferGroupId
+                  ? "Transferência atualizada."
+                  : "Lançamento atualizado.",
+              );
               if (savedMonth !== month) router.replace(`/lancamentos?mes=${savedMonth}`);
             }}
           />
@@ -82,10 +93,14 @@ function DeleteDialog({
 }) {
   const [state, action, pending] = useActionState(
     async (): Promise<TransactionFormState> => {
-      const result = await deleteTransactionAction(transaction.id);
+      const result = transaction.transferGroupId
+        ? await deleteTransferAction(transaction.id)
+        : await deleteTransactionAction(transaction.id);
       if (result.ok) {
         onClose();
-        toast.success("Lançamento excluído.");
+        toast.success(
+          transaction.transferGroupId ? "Transferência excluída." : "Lançamento excluído.",
+        );
       }
       return result;
     },
@@ -93,9 +108,15 @@ function DeleteDialog({
   );
 
   return (
-    <TransactionDialog title="Excluir lançamento" onClose={onClose}>
+    <TransactionDialog
+      title={transaction.transferGroupId ? "Excluir transferência" : "Excluir lançamento"}
+      onClose={onClose}
+    >
       <p className="text-muted-foreground wrap-break-word">
-        Excluir “{transaction.description}”? O valor será retirado do cálculo do saldo da conta.
+        Excluir “{transaction.description}”?{" "}
+        {transaction.transferGroupId
+          ? "Os dois lados serão removidos dos saldos das contas."
+          : "O valor será retirado do cálculo do saldo da conta."}
       </p>
       <form action={action} className="grid gap-4">
         {state.message && (
@@ -108,7 +129,11 @@ function DeleteDialog({
             Cancelar
           </Button>
           <Button type="submit" variant="destructive" disabled={pending}>
-            {pending ? "Excluindo…" : "Excluir lançamento"}
+            {pending
+              ? "Excluindo…"
+              : transaction.transferGroupId
+                ? "Excluir transferência"
+                : "Excluir lançamento"}
           </Button>
         </div>
       </form>

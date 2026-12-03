@@ -76,10 +76,11 @@ test("registra, filtra, edita e exclui lançamentos com saldo derivado", async (
 
   await expenseRow.getByRole("button", { name: `Ações para ${expense}` }).click();
   await page.getByRole("menuitem", { name: "Excluir" }).click();
-  await page
-    .getByRole("dialog", { name: "Excluir lançamento" })
-    .getByRole("button", { name: "Excluir lançamento" })
-    .click();
+  const removal = page.getByRole("dialog", { name: "Excluir lançamento" });
+  await removal.getByRole("button", { name: "Excluir lançamento" }).click();
+  // Só navega depois de a action terminar (o diálogo fecha ao concluir).
+  await expect(removal).toBeHidden();
+  await expect(page.getByText("Lançamento excluído.")).toBeVisible();
   await expect(expenseRow).toHaveCount(0);
   await page.goto("/contas");
   await expect(card).toContainText("R$ 175,00");

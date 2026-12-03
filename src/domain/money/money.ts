@@ -55,19 +55,72 @@ export function split(m: Money, parts: number): Money[] {
   }
   const base = Math.trunc(m.amount / parts);
   const remainder = m.amount - base * parts;
-  return Array.from({ length: parts }, (_, i) => money(i === 0 ? base + remainder : base, m.currency));
+  return Array.from({ length: parts }, (_, i) =>
+    money(i === 0 ? base + remainder : base, m.currency),
+  );
 }
 
 const formatters = new Map<Currency, Intl.NumberFormat>();
+const integerFormatters = new Map<Currency, Intl.NumberFormat>();
+
+function getIntegerFormatter(currency: Currency): Intl.NumberFormat {
+  let formatter = integerFormatters.get(currency);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat("pt-BR", {
+      style: "currency",
+      currency,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    });
+    integerFormatters.set(currency, formatter);
+  }
+  return formatter;
+}
+
+function splitAmount(amount: number): { sign: string; whole: number; cents: number } {
+  const sign = amount < 0 ? "-" : "";
+  const absoluteAmount = Math.abs(amount);
+  return {
+    sign,
+    whole: Math.floor(absoluteAmount / 100),
+    cents: absoluteAmount % 100,
+  };
+}
+
+function formatInteger(amount: number, currency: Currency): string {
+  // BigInt keeps the integer portion exact, including for values near MAX_SAFE_INTEGER.
+  return getIntegerFormatter(currency).format(BigInt(amount));
+}
+
+function formatCents(cents: number): string {
+  return cents.toString().padStart(2, "0");
+}
 
 /** Formata para exibição (pt-BR). Usar apenas na borda (UI). */
 export function formatMoney(m: Money): string {
-  let f = formatters.get(m.currency);
-  if (!f) {
-    f = new Intl.NumberFormat("pt-BR", { style: "currency", currency: m.currency });
-    formatters.set(m.currency, f);
+  let formatter = formatters.get(m.currency);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat("pt-BR", { style: "currency", currency: m.currency });
+    formatters.set(m.currency, formatter);
   }
-  return f.format(m.amount / 100);
+
+  const { sign, whole, cents } = splitAmount(m.amount);
+  const currencyAndWhole = formatInteger(whole, m.currency);
+  const decimalSeparator =
+    formatter.formatToParts(0).find((part) => part.type === "decimal")?.value ?? ",";
+  const formattedWhole = currencyAndWhole.replace(/\s/g, " ");
+
+  // Intl places the sign before the currency in pt-BR; apply it separately to retain -R$.
+  return `${sign}${formattedWhole}${decimalSeparator}${formatCents(cents)}`;
+}
+
+/** Converte centavos para texto de edição pt-BR, sem símbolo de moeda. */
+export function toInputText(amount: number): string {
+  const { sign, whole, cents } = splitAmount(amount);
+  const formattedWhole = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 }).format(
+    BigInt(whole),
+  );
+  return `${sign}${formattedWhole},${formatCents(cents)}`;
 }
 
 const BRL_INPUT = /^(-)?(?:R\$)?\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/;

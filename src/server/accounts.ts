@@ -3,6 +3,8 @@ import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ACCOUNT_TYPES } from "@/domain/accounts/account-types";
 import { add, money, type Money } from "@/domain/money/money";
+import { createBalanceAdjustment } from "@/domain/adjustments/adjustments";
+import { computeBalance, type EntryKind, type EntryStatus } from "@/domain/balance/balance";
 import { db } from "@/server/db";
 import { accounts, transactions } from "@/server/db/schema";
 
@@ -21,7 +23,7 @@ export type AccountWithBalance = {
 export async function listAccounts(userId: string): Promise<AccountWithBalance[]> {
   const effect = sql<string>`coalesce(sum(case
       when ${transactions.status} <> 'posted' then 0
-      when ${transactions.kind} in ('income', 'transfer_in') then ${transactions.amount}
+      when ${transactions.kind} in ('income', 'transfer_in', 'adjustment_in') then ${transactions.amount}
       else -${transactions.amount} end), 0)`;
 
   const rows = await db
@@ -52,6 +54,64 @@ export async function listAccounts(userId: string): Promise<AccountWithBalance[]
       initialBalance,
       balance: add(initialBalance, money(Number(r.effect), currency)),
     };
+  });
+}
+
+/** Lança o ajuste que leva o saldo derivado da conta investimento ao saldo informado. */
+export async function createBalanceAdjustmentEntry(
+  userId: string,
+  accountId: string,
+  reportedAmount: number,
+  date: string,
+) {
+  return db.transaction(async (tx) => {
+    const [account] = await tx
+      .select({
+        id: accounts.id,
+        type: accounts.type,
+        currency: accounts.currency,
+        initialBalance: accounts.initialBalance,
+      })
+      .from(accounts)
+      .where(
+        and(eq(accounts.id, accountId), eq(accounts.userId, userId), isNull(accounts.archivedAt)),
+      )
+      .for("update");
+    if (!account || account.type !== "investment")
+      return { ok: false as const, message: "Conta de investimento não encontrada." };
+
+    const rows = await tx
+      .select({
+        kind: transactions.kind,
+        status: transactions.status,
+        amount: transactions.amount,
+        currency: transactions.currency,
+      })
+      .from(transactions)
+      .where(and(eq(transactions.accountId, account.id), eq(transactions.userId, userId)));
+    const currency = account.currency as Money["currency"];
+    const current = computeBalance(
+      money(account.initialBalance, currency),
+      rows.map((row) => ({
+        kind: row.kind as EntryKind,
+        status: row.status as EntryStatus,
+        amount: money(row.amount, row.currency as Money["currency"]),
+      })),
+    );
+    const adjustment = createBalanceAdjustment(current, money(reportedAmount, currency));
+    if (adjustment) {
+      await tx.insert(transactions).values({
+        userId,
+        accountId: account.id,
+        kind: adjustment.kind,
+        status: "posted",
+        amount: adjustment.amount.amount,
+        currency,
+        date,
+        description: "Ajuste de saldo",
+      });
+    }
+    return { ok: true as const, changed: adjustment !== null };
   });
 }
 

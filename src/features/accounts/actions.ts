@@ -1,12 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { parseBRL } from "@/domain/money/money";
+import { civilToday } from "@/domain/dates/dates";
 import {
   accountInput,
   archiveAccount,
   createAccount,
   updateAccount,
+  createBalanceAdjustmentEntry,
 } from "@/server/accounts";
 import { requireUserId } from "@/server/auth";
 
@@ -55,4 +58,31 @@ export async function archiveAccountAction(id: string): Promise<FormState> {
   revalidatePath("/contas");
   revalidatePath("/painel");
   return ok ? { ok: true } : { ok: false, message: "Conta não encontrada." };
+}
+
+export async function adjustInvestmentBalanceAction(
+  accountId: string,
+  value: string,
+): Promise<FormState> {
+  const userId = await requireUserId();
+  if (!z.uuid().safeParse(accountId).success) {
+    return { ok: false, message: "Conta de investimento não encontrada." };
+  }
+  let amount: number;
+  try {
+    amount = parseBRL(value);
+  } catch {
+    return { ok: false, message: "Valor inválido. Ex.: 1.234,56" };
+  }
+  const result = await createBalanceAdjustmentEntry(
+    userId,
+    accountId,
+    amount,
+    civilToday(new Date()),
+  );
+  if (!result.ok) return { ok: false, message: result.message };
+  revalidatePath("/contas");
+  revalidatePath("/lancamentos");
+  revalidatePath("/painel");
+  return { ok: true, message: result.changed ? "Saldo ajustado." : "O saldo já está atualizado." };
 }

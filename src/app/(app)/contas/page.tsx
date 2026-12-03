@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/app-shell/app-shell";
 import { Button } from "@/components/ui/button";
 import { ACCOUNT_TYPE_LABEL } from "@/domain/accounts/account-types";
-import { formatMoney, sum } from "@/domain/money/money";
+import { formatMoney, sum, toInputText } from "@/domain/money/money";
 import { AccountActionsMenu } from "@/features/accounts/account-actions-menu";
 import { AccountFormDialog } from "@/features/accounts/account-form-dialog";
 import { AccountIcon } from "@/features/accounts/account-icon";
@@ -12,11 +12,6 @@ import { listAccounts } from "@/server/accounts";
 import { requireUserId } from "@/server/auth";
 
 export const metadata: Metadata = { title: "Contas" };
-
-/** Valor para o campo de edição, sem o "R$": 1234,56 → "1.234,56". */
-function toInput(amount: number) {
-  return (amount / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 });
-}
 
 export default async function AccountsPage() {
   const userId = await requireUserId();
@@ -46,14 +41,14 @@ export default async function AccountsPage() {
       />
 
       {accounts.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border px-6 py-16 text-center">
-          <span className="grid size-12 place-items-center rounded-2xl bg-gold-soft text-gold">
+        <div className="border-border flex flex-col items-center gap-3 rounded-2xl border border-dashed px-6 py-16 text-center">
+          <span className="bg-gold-soft text-gold grid size-12 place-items-center rounded-2xl">
             <Wallet />
           </span>
           <h2 className="font-medium">Nenhuma conta ainda</h2>
-          <p className="max-w-sm text-sm text-muted-foreground">
-            Comece pela sua conta corrente ou carteira. Você pode informar o saldo de hoje como saldo
-            inicial.
+          <p className="text-muted-foreground max-w-sm text-sm">
+            Comece pela sua conta corrente ou carteira. Você pode informar o saldo de hoje como
+            saldo inicial.
           </p>
           <AccountFormDialog trigger={newButton} />
         </div>
@@ -62,12 +57,12 @@ export default async function AccountsPage() {
           {accounts.map((a) => (
             <li
               key={a.id}
-              className="flex items-center gap-3 rounded-2xl border border-border bg-card p-4 shadow-card"
+              className="border-border bg-card shadow-card flex items-center gap-3 rounded-2xl border p-4"
             >
               <AccountIcon type={a.type} />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{a.name}</p>
-                <p className="text-xs text-muted-foreground">{ACCOUNT_TYPE_LABEL[a.type]}</p>
+                <p className="text-muted-foreground text-xs">{ACCOUNT_TYPE_LABEL[a.type]}</p>
               </div>
               <p
                 className={cn(
@@ -82,8 +77,9 @@ export default async function AccountsPage() {
                   id: a.id,
                   name: a.name,
                   type: a.type,
-                  initialBalance: toInput(a.initialBalance.amount),
+                  initialBalance: toInputText(a.initialBalance.amount),
                 }}
+                currentBalance={a.balance}
               />
             </li>
           ))}

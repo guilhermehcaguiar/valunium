@@ -1,7 +1,8 @@
 import { add, money, negate, type Money } from "@/domain/money/money";
 
 /** Como um lançamento movimenta a conta. Transferência gera um par in/out. */
-export type EntryKind = "income" | "expense" | "transfer_in" | "transfer_out";
+export type EntryKind =
+  "income" | "expense" | "transfer_in" | "transfer_out" | "adjustment_in" | "adjustment_out";
 export type EntryStatus = "posted" | "scheduled";
 
 export interface BalanceEntry {
@@ -17,7 +18,9 @@ export function balanceEffect(entry: BalanceEntry): Money {
     throw new RangeError("Valor do lançamento deve ser positivo; o sinal vem do tipo.");
   }
   if (entry.status !== "posted") return money(0, entry.amount.currency);
-  return entry.kind === "income" || entry.kind === "transfer_in" ? entry.amount : negate(entry.amount);
+  return entry.kind === "income" || entry.kind === "transfer_in" || entry.kind === "adjustment_in"
+    ? entry.amount
+    : negate(entry.amount);
 }
 
 /** Saldo é sempre derivado: saldo inicial + efeito dos lançamentos efetivados. */

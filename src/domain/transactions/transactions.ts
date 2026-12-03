@@ -5,6 +5,11 @@ export interface DatedEntry extends BalanceEntry {
   date: string;
 }
 
+/** Transferência move dinheiro entre contas do usuário: não muda o total do dia. */
+export function isTransfer(entry: Pick<BalanceEntry, "kind">): boolean {
+  return entry.kind === "transfer_in" || entry.kind === "transfer_out";
+}
+
 export function groupTransactionsByDay<T extends DatedEntry>(entries: readonly T[]) {
   const groups = new Map<string, { date: string; entries: T[]; total: Money }>();
   for (const entry of entries) {
@@ -14,7 +19,7 @@ export function groupTransactionsByDay<T extends DatedEntry>(entries: readonly T
       total: money(0, entry.amount.currency),
     };
     group.entries.push(entry);
-    group.total = add(group.total, balanceEffect(entry));
+    if (!isTransfer(entry)) group.total = add(group.total, balanceEffect(entry));
     groups.set(entry.date, group);
   }
   return [...groups.values()].sort((a, b) => b.date.localeCompare(a.date));

@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, EllipsisVertical, Pencil } from "lucide-react";
+import { Archive, EllipsisVertical, Pencil, Scale } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,9 +12,18 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { AccountFormDialog, type AccountFormValues } from "./account-form-dialog";
 import { archiveAccountAction } from "./actions";
+import { AdjustBalanceDialog } from "./adjust-balance-dialog";
+import type { Money } from "@/domain/money/money";
 
-export function AccountActionsMenu({ account }: { account: AccountFormValues }) {
+export function AccountActionsMenu({
+  account,
+  currentBalance,
+}: {
+  account: AccountFormValues;
+  currentBalance: Money;
+}) {
   const [editing, setEditing] = useState(false);
+  const [adjusting, setAdjusting] = useState(false);
   const [pending, startTransition] = useTransition();
   return (
     <>
@@ -32,6 +41,11 @@ export function AccountActionsMenu({ account }: { account: AccountFormValues }) 
           }
         />
         <DropdownMenuContent align="end">
+          {account.type === "investment" && (
+            <DropdownMenuItem onClick={() => setAdjusting(true)}>
+              <Scale /> Ajustar saldo
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onClick={() => setEditing(true)}>
             <Pencil /> Editar
           </DropdownMenuItem>
@@ -50,6 +64,14 @@ export function AccountActionsMenu({ account }: { account: AccountFormValues }) 
         </DropdownMenuContent>
       </DropdownMenu>
       <AccountFormDialog account={account} open={editing} onOpenChange={setEditing} />
+      {account.type === "investment" && (
+        <AdjustBalanceDialog
+          accountId={account.id}
+          currentBalance={currentBalance}
+          open={adjusting}
+          onOpenChange={setAdjusting}
+        />
+      )}
     </>
   );
 }

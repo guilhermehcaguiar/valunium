@@ -15,6 +15,8 @@ describe("balanceEffect", () => {
     expect(balanceEffect(entry({ kind: "transfer_in" }))).toEqual(money(1000));
     expect(balanceEffect(entry({ kind: "expense" }))).toEqual(money(-1000));
     expect(balanceEffect(entry({ kind: "transfer_out" }))).toEqual(money(-1000));
+    expect(balanceEffect(entry({ kind: "adjustment_in" }))).toEqual(money(1000));
+    expect(balanceEffect(entry({ kind: "adjustment_out" }))).toEqual(money(-1000));
   });
 
   it("previsto não afeta o saldo atual", () => {

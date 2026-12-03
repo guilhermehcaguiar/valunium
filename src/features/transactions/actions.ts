@@ -5,7 +5,14 @@ import { z } from "zod";
 import { isCivilDate, referenceMonth } from "@/domain/dates/dates";
 import { parseBRL } from "@/domain/money/money";
 import { requireUserId } from "@/server/auth";
-import { createTransaction, deleteTransaction, updateTransaction } from "@/server/transactions";
+import {
+  createTransaction,
+  createTransfer,
+  deleteTransaction,
+  deleteTransfer,
+  updateTransaction,
+  updateTransfer,
+} from "@/server/transactions";
 
 export type TransactionFormState = {
   ok: boolean;
@@ -17,9 +24,10 @@ export type TransactionFormState = {
 const uuid = z.uuid({ error: "Selecione uma opção válida." });
 const transactionForm = z.object({
   id: uuid.nullable(),
-  kind: z.enum(["income", "expense"], { error: "Escolha o tipo." }),
+  kind: z.enum(["income", "expense", "transfer"], { error: "Escolha o tipo." }),
   accountId: uuid,
-  categoryId: uuid,
+  destinationAccountId: uuid.nullable(),
+  categoryId: uuid.nullable(),
   amount: z
     .string()
     .max(32)
@@ -57,7 +65,8 @@ export async function saveTransactionAction(
     id: form.get("id"),
     kind: form.get("kind"),
     accountId: form.get("accountId"),
-    categoryId: form.get("categoryId"),
+    destinationAccountId: form.get("destinationAccountId") || null,
+    categoryId: form.get("categoryId") || null,
     amount: form.get("amount"),
     date: form.get("date"),
     description: form.get("description"),
@@ -69,7 +78,20 @@ export async function saveTransactionAction(
     return { ok: false, errors, message: "Revise os campos do lançamento." };
   }
 
-  const { id, ...input } = parsed.data;
+  const { id, kind, destinationAccountId, categoryId, accountId, ...fields } = parsed.data;
+  if (kind === "transfer") {
+    if (!destinationAccountId)
+      return { ok: false, errors: { destinationAccountId: "Selecione a conta de destino." } };
+    const input = { ...fields, sourceAccountId: accountId, destinationAccountId };
+    const result = id
+      ? await updateTransfer(userId, id, input)
+      : await createTransfer(userId, input);
+    if (!result.ok) return result;
+    refreshTransactions();
+    return { ok: true, month: referenceMonth(input.date) };
+  }
+  if (!categoryId) return { ok: false, errors: { categoryId: "Selecione uma categoria." } };
+  const input = { ...fields, kind, accountId, categoryId };
   const result = id
     ? await updateTransaction(userId, id, input)
     : await createTransaction(userId, input);
@@ -82,6 +104,15 @@ export async function deleteTransactionAction(id: string): Promise<TransactionFo
   const userId = await requireUserId();
   if (!uuid.safeParse(id).success || !(await deleteTransaction(userId, id))) {
     return { ok: false, message: "Lançamento não encontrado." };
+  }
+  refreshTransactions();
+  return { ok: true };
+}
+
+export async function deleteTransferAction(id: string): Promise<TransactionFormState> {
+  const userId = await requireUserId();
+  if (!uuid.safeParse(id).success || !(await deleteTransfer(userId, id))) {
+    return { ok: false, message: "Transferência não encontrada." };
   }
   refreshTransactions();
   return { ok: true };

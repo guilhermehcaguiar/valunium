@@ -15,5 +15,10 @@ export async function listTransactionOptions(userId: string) {
       .orderBy(asc(accounts.name)),
     listCategoryTree(userId),
   ]);
-  return { accounts: accountOptions, categories: categoryOptions };
+  const allAccountOptions = await db
+    .select({ id: accounts.id, name: accounts.name })
+    .from(accounts)
+    .where(and(eq(accounts.userId, userId), eq(accounts.currency, "BRL")))
+    .orderBy(asc(accounts.name));
+  return { accounts: accountOptions, allAccounts: allAccountOptions, categories: categoryOptions };
 }

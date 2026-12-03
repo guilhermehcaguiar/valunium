@@ -9,6 +9,10 @@ const authFile = "playwright/.auth/user.json";
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
+  // Fluxos longos contra `next dev` + Neon passam de 30s quando vários specs rodam em paralelo.
+  timeout: 60_000,
+  // Actions no `next dev` levam alguns segundos sob carga paralela (várias idas ao Neon).
+  expect: { timeout: 10_000 },
   retries: process.env.CI ? 2 : 0,
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",

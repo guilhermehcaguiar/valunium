@@ -9,6 +9,7 @@ Linguagem do domínio. Use **exatamente** estes termos no código, na UI e na do
 - **Saldo** (`balance`): sempre **derivado** — saldo inicial + soma dos lançamentos efetivados. Nunca armazenado como fonte da verdade.
 - **Lançamento** (`transaction`): uma movimentação de dinheiro. Tipo `income` (receita), `expense` (despesa) ou parte de uma transferência.
 - **Transferência** (`transfer`): movimento entre duas contas do mesmo usuário; gera dois lançamentos ligados. Não é receita nem despesa.
+- **Ajuste de saldo** (`adjustment`): lançamento efetivado sem categoria que corrige o saldo de uma conta investimento; não é receita nem despesa.
 - **Efetivado** (`posted`): lançamento que aconteceu; afeta o saldo atual.
 - **Previsto** (`scheduled`): lançamento futuro gerado por recorrência; não afeta o saldo atual até ser confirmado.
 - **Confirmar** (`confirm`): transformar um previsto em efetivado, podendo ajustar valor e data.

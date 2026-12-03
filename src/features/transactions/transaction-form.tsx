@@ -16,20 +16,27 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/domain/money/money";
 import type { CategoryTreeItem } from "@/domain/categories/tree";
-import type { TransactionKind, TransactionRow } from "@/server/transactions";
+import type { TransactionRow } from "@/server/transactions";
 import { saveTransactionAction, type TransactionFormState } from "./actions";
 
 export type AccountOption = { id: string; name: string };
 
 export type TransactionOptions = {
   accounts: AccountOption[];
+  allAccounts?: AccountOption[];
   categories: CategoryTreeItem[];
 };
 
-export const transactionKindLabels = { expense: "Despesa", income: "Receita" } as const;
+export const transactionKindLabels = {
+  expense: "Despesa",
+  income: "Receita",
+  transfer: "Transferência",
+} as const;
+type FormKind = keyof typeof transactionKindLabels;
 
 export function TransactionForm({
   accounts,
+  allAccounts,
   categories,
   today,
   transaction,
@@ -41,15 +48,21 @@ export function TransactionForm({
   onSaved: (month: string) => void;
   onCancel: () => void;
 }) {
-  const [kind, setKind] = useState<TransactionKind>(
-    transaction?.kind === "income" ? "income" : "expense",
+  const [kind, setKind] = useState<FormKind>(
+    transaction?.transferGroupId
+      ? "transfer"
+      : transaction?.kind === "income"
+        ? "income"
+        : "expense",
   );
   const [categoryId, setCategoryId] = useState(transaction?.categoryId ?? null);
   const [fields, setFields] = useState({
     amount: transaction ? formatMoney(transaction.amount).replace(/^R\$\s*/, "") : "",
     description: transaction?.description ?? "",
     date: transaction?.date ?? today,
-    notes: transaction?.notes ?? "",
+    notes: transaction?.transferGroupId
+      ? (transaction.transferNotes ?? "")
+      : (transaction?.notes ?? ""),
   });
   const [state, action, pending] = useActionState(
     async (previous: TransactionFormState, form: FormData) => {
@@ -60,14 +73,27 @@ export function TransactionForm({
     { ok: false },
   );
 
-  const accountItems = accounts.map(({ id: value, name: label }) => ({ value, label }));
-  if (transaction && !accounts.some(({ id }) => id === transaction.accountId)) {
+  const accountItems = [...accounts].map(({ id: value, name: label }) => ({ value, label }));
+  const transferAccountItems = [...(allAccounts ?? accounts)].map(({ id: value, name: label }) => ({
+    value,
+    label,
+  }));
+  if (transaction && !accountItems.some(({ value }) => value === transaction.accountId)) {
     accountItems.push({
       value: transaction.accountId,
       label: `${transaction.accountName} (arquivada)`,
     });
   }
-  const matching = categories.filter((category) => category.kind === kind);
+  for (const [id, name] of [
+    [transaction?.transferSourceId, transaction?.transferSourceName],
+    [transaction?.transferDestinationId, transaction?.transferDestinationName],
+  ] as const) {
+    if (id && name && !transferAccountItems.some(({ value }) => value === id))
+      transferAccountItems.push({ value: id, label: `${name} (arquivada)` });
+  }
+  const matching = categories.filter(
+    (category) => category.kind === (kind === "income" ? "income" : "expense"),
+  );
   const categoryItems = matching.flatMap((category) => [
     { value: category.id, label: category.name },
     ...category.children.map((child) => ({
@@ -91,9 +117,9 @@ export function TransactionForm({
   return (
     <form action={action} className="grid min-w-0 gap-4">
       {transaction && <input type="hidden" name="id" value={transaction.id} />}
-      <fieldset className="bg-muted grid grid-cols-2 gap-1 rounded-xl p-1">
+      <fieldset className="bg-muted grid grid-cols-3 gap-1 rounded-xl p-1">
         <legend className="sr-only">Tipo de lançamento</legend>
-        {(["expense", "income"] as const).map((value) => (
+        {(["expense", "income", "transfer"] as const).map((value) => (
           <label key={value} className="cursor-pointer">
             <input
               type="radio"
@@ -143,49 +169,57 @@ export function TransactionForm({
         />
         <FieldError>{state.errors?.description}</FieldError>
       </Field>
-      <Field>
-        <FieldLabel htmlFor="transaction-category">Categoria</FieldLabel>
-        <Select
-          name="categoryId"
-          value={categoryId}
-          onValueChange={setCategoryId}
-          items={categoryItems}
-          required
-        >
-          <SelectTrigger
-            id="transaction-category"
-            className="min-h-10 w-full min-w-0 text-base sm:text-sm"
-            aria-invalid={!!state.errors?.categoryId}
+      {kind !== "transfer" && (
+        <Field>
+          <FieldLabel htmlFor="transaction-category">Categoria</FieldLabel>
+          <Select
+            name="categoryId"
+            value={categoryId}
+            onValueChange={setCategoryId}
+            items={categoryItems}
+            required
           >
-            <SelectValue placeholder="Selecione a categoria" />
-          </SelectTrigger>
-          <SelectContent alignItemWithTrigger={false}>
-            {matching.map((category) => (
-              <SelectGroup key={category.id}>
-                <SelectLabel>{category.name}</SelectLabel>
-                <SelectItem value={category.id}>{category.name}</SelectItem>
-                {category.children.map((child) => (
-                  <SelectItem key={child.id} value={child.id} className="pl-4">
-                    {child.name}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            ))}
-            {archivedCategory && (
-              <SelectItem value={archivedCategory.value}>{archivedCategory.label}</SelectItem>
-            )}
-          </SelectContent>
-        </Select>
-        <FieldError>{state.errors?.categoryId}</FieldError>
-      </Field>
+            <SelectTrigger
+              id="transaction-category"
+              className="min-h-10 w-full min-w-0 text-base sm:text-sm"
+              aria-invalid={!!state.errors?.categoryId}
+            >
+              <SelectValue placeholder="Selecione a categoria" />
+            </SelectTrigger>
+            <SelectContent alignItemWithTrigger={false}>
+              {matching.map((category) => (
+                <SelectGroup key={category.id}>
+                  <SelectLabel>{category.name}</SelectLabel>
+                  <SelectItem value={category.id}>{category.name}</SelectItem>
+                  {category.children.map((child) => (
+                    <SelectItem key={child.id} value={child.id} className="pl-4">
+                      {child.name}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              ))}
+              {archivedCategory && (
+                <SelectItem value={archivedCategory.value}>{archivedCategory.label}</SelectItem>
+              )}
+            </SelectContent>
+          </Select>
+          <FieldError>{state.errors?.categoryId}</FieldError>
+        </Field>
+      )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field>
-          <FieldLabel htmlFor="transaction-account">Conta</FieldLabel>
+          <FieldLabel htmlFor="transaction-account">
+            {kind === "transfer" ? "Conta de origem" : "Conta"}
+          </FieldLabel>
           <Select
-            name="accountId"
             items={accountItems}
             required
-            defaultValue={transaction?.accountId ?? (accounts.length === 1 ? accounts[0].id : null)}
+            name="accountId"
+            defaultValue={
+              transaction?.transferGroupId
+                ? (transaction.transferSourceId ?? transaction.accountId)
+                : (transaction?.accountId ?? (accounts.length === 1 ? accounts[0].id : null))
+            }
           >
             <SelectTrigger
               id="transaction-account"
@@ -204,6 +238,34 @@ export function TransactionForm({
           </Select>
           <FieldError>{state.errors?.accountId}</FieldError>
         </Field>
+        {kind === "transfer" && (
+          <Field>
+            <FieldLabel htmlFor="transaction-destination">Conta de destino</FieldLabel>
+            <Select
+              name="destinationAccountId"
+              items={transferAccountItems}
+              required
+              defaultValue={
+                transaction?.transferGroupId ? (transaction.transferDestinationId ?? null) : null
+              }
+            >
+              <SelectTrigger
+                id="transaction-destination"
+                className="min-h-10 w-full min-w-0 text-base sm:text-sm"
+              >
+                <SelectValue placeholder="Selecione a conta" />
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false}>
+                {transferAccountItems.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <FieldError>{state.errors?.destinationAccountId}</FieldError>
+          </Field>
+        )}
         <Field>
           <FieldLabel htmlFor="transaction-date">Data</FieldLabel>
           <Input
@@ -247,7 +309,11 @@ export function TransactionForm({
         <Button
           type="submit"
           size="lg"
-          disabled={pending || !accountItems.length || !categoryItems.length}
+          disabled={
+            pending ||
+            !(kind === "transfer" ? transferAccountItems.length : accountItems.length) ||
+            (kind !== "transfer" && !categoryItems.length)
+          }
         >
           {pending ? "Salvando…" : transaction ? "Salvar alterações" : "Criar lançamento"}
         </Button>
