@@ -4,6 +4,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import { ptBR } from "@clerk/localizations";
 import { shadcn } from "@clerk/ui/themes";
 import { ThemeProvider } from "@/components/theme/theme-provider";
+import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -31,13 +32,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col">
         <ClerkProvider
           localization={ptBR}
-          appearance={{ theme: shadcn }}
+          appearance={{ theme: shadcn, options: { unsafe_disableDevelopmentModeWarnings: true } }}
           signInUrl="/entrar"
           signUpUrl="/cadastro"
           signInFallbackRedirectUrl="/painel"
           signUpFallbackRedirectUrl="/painel"
         >
-          <ThemeProvider>{children}</ThemeProvider>
+          <ThemeProvider>
+            {children}
+            <Toaster position="top-center" />
+          </ThemeProvider>
         </ClerkProvider>
       </body>
     </html>
