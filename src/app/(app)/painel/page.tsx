@@ -12,6 +12,7 @@ import {
   referenceMonth,
   shiftMonth,
   civilToday,
+  formatDate,
 } from "@/domain/dates/dates";
 import { formatMoney, money, type Currency, type Money } from "@/domain/money/money";
 import { categorySpendingPercentage } from "@/domain/dashboard/category-spending";
@@ -202,7 +203,7 @@ async function DashboardContent({ searchParams }: Pick<PageProps<"/painel">, "se
                       {item.accountName}
                       <br />
                       <span className="text-muted-foreground text-sm">
-                        Vencimento: {item.dueDate.split("-").reverse().join("/")}
+                        Vencimento: {formatDate(item.dueDate)}
                       </span>
                     </span>
                     <span className="tabular text-right text-sm">
@@ -233,7 +234,7 @@ async function DashboardContent({ searchParams }: Pick<PageProps<"/painel">, "se
                       <p>{entry.description}</p>
                       <p className="text-muted-foreground text-sm">
                         {scheduledUrgency(entry.date, today) === "overdue" ? "Em atraso · " : ""}
-                        {entry.date} ·{" "}
+                        {formatDate(entry.date)} ·{" "}
                         {formatMoney(money(entry.amount, entry.currency as Currency))}
                       </p>
                     </div>

@@ -123,14 +123,26 @@ export async function extendRecurrenceHorizon(userId: string) {
 
 export async function listRecurrences(userId: string) {
   const rows = await db
-    .select()
+    .select({
+      rule: recurrences,
+      categoryName: categories.name,
+      categoryIcon: categories.icon,
+      categoryColor: categories.color,
+    })
     .from(recurrences)
+    .leftJoin(
+      categories,
+      and(eq(categories.id, recurrences.categoryId), eq(categories.userId, userId)),
+    )
     .where(eq(recurrences.userId, userId))
     .orderBy(recurrences.description);
   const today = civilToday(new Date());
   const nextSearchHorizon = addMonths(today, 1440);
-  return rows.map((row) => ({
+  return rows.map(({ rule: row, categoryName, categoryIcon, categoryColor }) => ({
     ...row,
+    categoryName,
+    categoryIcon,
+    categoryColor,
     nextDate:
       occurrences(
         { ...row, frequency: row.frequency as RecurrenceSchedule["frequency"] },

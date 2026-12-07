@@ -57,3 +57,8 @@ export function dayLabel(date: string, today: string): string {
 export function monthLabel(month: string): string {
   return monthFormatter.format(new Date(`${month}-01`));
 }
+
+/** Formata uma data civil ISO sem conversão de fuso. */
+export function formatDate(date: string): string {
+  return `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`;
+}

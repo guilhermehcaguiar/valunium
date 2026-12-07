@@ -58,7 +58,9 @@ test("registra, filtra, edita e exclui lançamentos com saldo derivado", async (
   const filter = page.getByRole("navigation", { name: "Filtrar lançamentos" });
   await filter.getByRole("link", { name: "Receitas" }).click();
   await expect(expenseRow).toHaveCount(0);
-  await expect(summary).toContainText("R$ 44,50");
+  // O resumo acompanha o filtro: só a receita conta.
+  await expect(summary).toContainText("R$ 75,00");
+  await expect(summary).not.toContainText("R$ 44,50");
   await filter.getByRole("link", { name: "Todos" }).click();
 
   await page.goto("/contas");

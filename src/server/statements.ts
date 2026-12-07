@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/server/db";
-import { accounts, statements, transactions } from "@/server/db/schema";
+import { accounts, categories, statements, transactions } from "@/server/db/schema";
 import {
   selectDashboardStatements,
   statementDates,
@@ -43,8 +43,12 @@ export async function getStatement(
   const dates = statement ?? statementDates(month, account.closingDay, account.dueDay);
   const entries = statement
     ? await db
-        .select()
+        .select({ entry: transactions, categoryName: categories.name })
         .from(transactions)
+        .leftJoin(
+          categories,
+          and(eq(categories.id, transactions.categoryId), eq(categories.userId, userId)),
+        )
         .where(
           and(
             eq(transactions.userId, userId),
@@ -52,6 +56,7 @@ export async function getStatement(
             eq(transactions.statementId, statement.id),
           ),
         )
+        .then((rows) => rows.map(({ entry, categoryName }) => ({ ...entry, categoryName })))
     : [];
   const total = entries
     .filter((entry) => entry.kind === "expense" || entry.kind === "refund")

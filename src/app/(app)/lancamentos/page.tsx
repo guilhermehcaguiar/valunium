@@ -14,8 +14,14 @@ import {
   shiftMonth,
 } from "@/domain/dates/dates";
 import { formatMoney, type Money } from "@/domain/money/money";
+import {
+  filterTransactions,
+  parseTransactionFilters,
+  type TransactionFilters as Filters,
+} from "@/domain/transactions/filters";
 import { groupTransactionsByDay, summarizeMonth } from "@/domain/transactions/transactions";
 import { ConfirmScheduled } from "@/features/recurrences/confirm-scheduled";
+import { TransactionFilters } from "@/features/transactions/transaction-filters";
 import { TransactionRowActions } from "@/features/transactions/transaction-row-actions";
 import { cn } from "@/lib/utils";
 import { requireUserId } from "@/server/auth";
@@ -25,14 +31,14 @@ import { listTransactionsByMonth } from "@/server/transactions";
 
 import Loading from "../loading";
 
-const filters = [
-  { value: undefined, label: "Todos" },
-  { value: "income", label: "Receitas" },
-  { value: "expense", label: "Despesas" },
-] as const;
-
-function monthHref(month: string, kind?: string) {
-  return `/lancamentos?mes=${month}${kind ? `&tipo=${kind}` : ""}`;
+function monthHref(month: string, filters: Filters) {
+  const params = new URLSearchParams({ mes: month });
+  if (filters.q) params.set("q", filters.q);
+  if (filters.kind) params.set("tipo", filters.kind);
+  if (filters.accountId) params.set("conta", filters.accountId);
+  if (filters.categoryId) params.set("categoria", filters.categoryId);
+  if (filters.status) params.set("status", filters.status);
+  return `/lancamentos?${params}`;
 }
 
 function signedAmount(amount: Money) {
@@ -52,24 +58,23 @@ export default function Page({ searchParams }: PageProps<"/lancamentos">) {
 }
 
 async function TransactionsPage({ searchParams }: Pick<PageProps<"/lancamentos">, "searchParams">) {
-  const [userId, { mes, tipo }] = await Promise.all([requireUserId(), searchParams]);
+  const [userId, params] = await Promise.all([requireUserId(), searchParams]);
+  const { mes } = params;
   await connection();
   const today = civilToday(new Date());
   const month = typeof mes === "string" && isReferenceMonth(mes) ? mes : referenceMonth(today);
-  const kind = tipo === "income" || tipo === "expense" ? tipo : undefined;
+  const filters = parseTransactionFilters(params, today);
+  const active = Boolean(
+    filters.q || filters.kind || filters.accountId || filters.categoryId || filters.status,
+  );
   await ensureRecurrenceHorizon(userId);
   const [entries, options] = await Promise.all([
     listTransactionsByMonth(userId, month),
     listTransactionOptions(userId),
   ]);
-  const summary = summarizeMonth(entries);
-  const groups = groupTransactionsByDay(
-    kind
-      ? entries.filter(
-          (entry) => entry.kind === kind || (kind === "expense" && entry.kind === "refund"),
-        )
-      : entries,
-  );
+  const filtered = filterTransactions(entries, filters);
+  const summary = summarizeMonth(filtered);
+  const groups = groupTransactionsByDay(filtered);
   const previous = shiftMonth(month, -1);
   const next = shiftMonth(month, 1);
 
@@ -80,7 +85,7 @@ async function TransactionsPage({ searchParams }: Pick<PageProps<"/lancamentos">
         <div className="bg-card flex w-fit max-w-full items-center gap-1 rounded-xl border p-1">
           {previous && (
             <Link
-              href={monthHref(previous, kind)}
+              href={monthHref(previous, filters)}
               aria-label="Mês anterior"
               className={buttonVariants({ variant: "ghost", size: "icon" })}
             >
@@ -92,7 +97,7 @@ async function TransactionsPage({ searchParams }: Pick<PageProps<"/lancamentos">
           </span>
           {next && (
             <Link
-              href={monthHref(next, kind)}
+              href={monthHref(next, filters)}
               aria-label="Próximo mês"
               className={buttonVariants({ variant: "ghost", size: "icon" })}
             >
@@ -126,30 +131,26 @@ async function TransactionsPage({ searchParams }: Pick<PageProps<"/lancamentos">
           ))}
         </dl>
 
-        <nav
-          aria-label="Filtrar lançamentos"
-          className="bg-card flex w-fit max-w-full flex-wrap gap-1 rounded-xl border p-1"
-        >
-          {filters.map(({ value, label }) => (
-            <Link
-              key={label}
-              href={monthHref(month, value)}
-              aria-current={value === kind ? "page" : undefined}
-              className={cn(
-                buttonVariants({ variant: "ghost" }),
-                value === kind && "bg-accent text-accent-foreground",
-              )}
-            >
-              {label}
+        <TransactionFilters
+          filters={filters}
+          month={month}
+          accounts={options.allAccounts}
+          categories={options.categories}
+        />
+        {active && (
+          <p className="text-muted-foreground text-sm">
+            {filtered.length} {filtered.length === 1 ? "lançamento" : "lançamentos"} ·{" "}
+            <Link className="text-foreground underline" href={`/lancamentos?mes=${month}`}>
+              Limpar filtros
             </Link>
-          ))}
-        </nav>
+          </p>
+        )}
 
         {groups.length === 0 ? (
           <div className="grid justify-items-center gap-2 rounded-2xl border border-dashed px-4 py-12 text-center">
             <List aria-hidden="true" className="text-muted-foreground size-5" />
             <p className="font-medium">
-              Nenhum lançamento {kind ? "com este filtro" : "neste mês"}.
+              Nenhum lançamento {active ? "com estes filtros" : "neste mês"}.
             </p>
           </div>
         ) : (

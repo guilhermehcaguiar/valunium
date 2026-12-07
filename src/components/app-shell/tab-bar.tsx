@@ -9,7 +9,7 @@ import { NAV_ITEMS } from "./nav";
 /** Navegação inferior no celular, com o botão central de novo lançamento. */
 export function TabBar() {
   const pathname = usePathname();
-  const [first, second, ...rest] = NAV_ITEMS;
+  const [first, second, third, ...rest] = NAV_ITEMS;
   const item = ({ href, label, icon: Icon }: (typeof NAV_ITEMS)[number]) => {
     const active = pathname === href || pathname.startsWith(`${href}/`);
     return (
@@ -18,26 +18,27 @@ export function TabBar() {
         href={href}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex w-16 flex-col items-center gap-1 text-[11px] text-muted-foreground",
+          "text-muted-foreground flex min-w-0 flex-1 flex-col items-center gap-1 text-[9px] sm:text-[11px]",
           active && "text-gold",
         )}
       >
         <Icon className="size-5" strokeWidth={1.7} />
-        {label.split(" ")[0]}
+        <span className="max-w-full truncate">{label.split(" ")[0]}</span>
       </Link>
     );
   };
   return (
     <nav
       aria-label="Principal"
-      className="fixed inset-x-0 bottom-0 z-40 flex items-start justify-around border-t border-border bg-card/90 px-2 pt-2 pb-[max(env(safe-area-inset-bottom),12px)] backdrop-blur-md lg:hidden"
+      className="border-border bg-card/90 fixed inset-x-0 bottom-0 z-40 flex items-start justify-around border-t px-2 pt-2 pb-[max(env(safe-area-inset-bottom),12px)] backdrop-blur-md lg:hidden"
     >
       {item(first)}
       {item(second)}
+      {item(third)}
       <Link
         href="/lancamentos/novo"
         aria-label="Novo lançamento"
-        className="bg-gold-gradient -mt-6 grid size-13 place-items-center rounded-2xl text-primary-foreground shadow-[0_12px_24px_-10px_var(--gold)]"
+        className="bg-gold-gradient text-primary-foreground -mt-6 grid size-13 shrink-0 place-items-center rounded-2xl shadow-[0_12px_24px_-10px_var(--gold)]"
       >
         <Plus className="size-6" strokeWidth={2.2} />
       </Link>

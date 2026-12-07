@@ -1,8 +1,9 @@
 import { connection } from "next/server";
 import { frequencyLabel } from "@/domain/recurrences/recurrences";
 import { PageHeader } from "@/components/app-shell/app-shell";
-import { civilToday } from "@/domain/dates/dates";
+import { civilToday, formatDate } from "@/domain/dates/dates";
 import { formatMoney, money } from "@/domain/money/money";
+import { CategoryIcon } from "@/features/categories/category-icon";
 import { RecurrenceForm, EndRecurrence } from "@/features/recurrences/recurrence-form";
 import { requireUserId } from "@/server/auth";
 import { listTransactionOptions } from "@/server/transaction-options";
@@ -25,23 +26,32 @@ export default async function Page() {
           {rules.length === 0 ? (
             <p className="text-muted-foreground">Nenhuma recorrência cadastrada.</p>
           ) : (
-            <ul className="bg-card divide-y rounded-2xl border">
+            <ul className="bg-card shadow-card divide-y rounded-2xl border">
               {rules.map((rule) => (
                 <li key={rule.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-                  <div className="min-w-0">
-                    <p className="font-medium wrap-break-word">{rule.description}</p>
-                    <p className="text-muted-foreground text-sm">
-                      {formatMoney(money(rule.amount))} ·{" "}
-                      {frequencyLabel(
-                        rule.frequency as "weekly" | "monthly" | "yearly",
-                        rule.interval,
-                      )}
-                    </p>
-                    <p className="text-muted-foreground text-sm">
-                      {rule.nextDate
-                        ? `Próxima ocorrência: ${rule.nextDate.split("-").reverse().join("/")}`
-                        : "Sem próxima ocorrência"}
-                    </p>
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <CategoryIcon icon={rule.categoryIcon} color={rule.categoryColor} />
+                    <div className="min-w-0">
+                      <p className="font-medium wrap-break-word">{rule.description}</p>
+                      <p className="text-muted-foreground text-sm">
+                        {rule.kind === "income" ? "Receita" : "Despesa"} · {rule.categoryName} ·{" "}
+                        {frequencyLabel(
+                          rule.frequency as "weekly" | "monthly" | "yearly",
+                          rule.interval,
+                        )}
+                      </p>
+                      <p className="text-muted-foreground text-sm">
+                        {rule.nextDate
+                          ? `Próxima ocorrência: ${formatDate(rule.nextDate)}`
+                          : "Sem próxima ocorrência"}
+                      </p>
+                      <p
+                        className={`tabular text-sm font-medium ${rule.kind === "income" ? "text-positive" : "text-negative"}`}
+                      >
+                        {rule.kind === "income" ? "+" : "−"}
+                        {formatMoney(money(rule.amount))}
+                      </p>
+                    </div>
                   </div>
                   {(!rule.endDate || rule.endDate > today) && <EndRecurrence id={rule.id} />}
                 </li>
