@@ -23,7 +23,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <SidebarNav />
         </div>
         <div className="mt-auto flex items-center justify-between gap-2 rounded-xl border border-border bg-card p-2.5">
-          <UserButton showName appearance={{ elements: { userButtonBox: "flex-row-reverse" } }} />
+          {/* Sem nome no Clerk, o rótulo é o e-mail: precisa encolher e truncar para não vazar do card. */}
+          <div className="flex min-w-0 flex-1">
+            <UserButton
+              showName
+              appearance={{
+                elements: {
+                  rootBox: "min-w-0 max-w-full",
+                  userButtonTrigger: "min-w-0 max-w-full",
+                  userButtonBox: "flex-row-reverse min-w-0 max-w-full",
+                  userButtonOuterIdentifier: "min-w-0 truncate",
+                  avatarBox: "shrink-0",
+                },
+              }}
+            />
+          </div>
           <ThemeToggle />
         </div>
       </aside>

@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Criar conta" };
 export default function Page() {
   return (
     <Suspense fallback={<AuthCardSkeleton />}>
-      <SignUp />
+      <SignUp routing="path" path="/cadastro" signInUrl="/entrar" />
     </Suspense>
   );
 }
