@@ -21,3 +21,14 @@ export function monthlySavings(
   if (!Number.isSafeInteger(remaining)) throw new Error("Amount exceeds safe range");
   return Math.ceil(remaining / months);
 }
+
+/** Movimento de meta: aporte (positivo) ou retirada (negativa) sem deixar o guardado negativo. */
+export function goalMovementError(saved: number, delta: number): string | null {
+  if (saved + delta < 0) return "A retirada é maior que o valor guardado.";
+  return null;
+}
+
+/** O prazo de uma meta nova é hoje ou uma data futura (datas civis ISO comparáveis). */
+export function goalDeadlineError(deadline: string, today: string): string | null {
+  return deadline < today ? "O prazo precisa ser hoje ou depois." : null;
+}

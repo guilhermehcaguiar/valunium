@@ -6,10 +6,12 @@ import {
   addMonths,
   materializationPlan,
   isRecentStartDate,
+  isRecurrenceAccountKindAllowed,
   isValidConfirmationDate,
   occurrences,
   type RecurrenceSchedule,
 } from "@/domain/recurrences/recurrences";
+import { getOrCreatePurchaseStatement } from "@/server/transactions";
 import { db } from "@/server/db";
 import { accounts, categories, recurrences, transactions } from "@/server/db/schema";
 
@@ -76,10 +78,10 @@ export async function createRecurrence(userId: string, input: Input) {
         ),
       )
       .for("share");
-    if (!account || account.type === "credit_card")
+    if (!account || !isRecurrenceAccountKindAllowed(account.type, input.kind))
       return {
         ok: false as const,
-        message: "Escolha uma conta disponível que não seja cartão de crédito.",
+        message: "Escolha uma conta disponível; receitas não podem usar cartão de crédito.",
       };
     const [category] = await tx
       .select()
@@ -192,18 +194,67 @@ export async function confirmScheduledTransaction(
   id: string,
   amount: number,
   date: string,
+  confirmClosedStatement = false,
 ) {
   if (!isValidConfirmationDate(date, civilToday(new Date()))) return false;
-  const rows = await db
-    .update(transactions)
-    .set({ status: "posted", amount, date })
-    .where(
-      and(
-        eq(transactions.userId, userId),
-        eq(transactions.id, id),
-        eq(transactions.status, "scheduled"),
-      ),
-    )
-    .returning({ id: transactions.id });
-  return rows.length > 0;
+  return db.transaction(async (tx) => {
+    const [snapshot] = await tx
+      .select({ accountId: transactions.accountId })
+      .from(transactions)
+      .where(
+        and(
+          eq(transactions.userId, userId),
+          eq(transactions.id, id),
+          eq(transactions.status, "scheduled"),
+        ),
+      );
+    if (!snapshot) return false;
+    const [account] = await tx
+      .select()
+      .from(accounts)
+      .where(and(eq(accounts.userId, userId), eq(accounts.id, snapshot.accountId)))
+      .for("update");
+    const [entry] = await tx
+      .select()
+      .from(transactions)
+      .where(
+        and(
+          eq(transactions.userId, userId),
+          eq(transactions.id, id),
+          eq(transactions.status, "scheduled"),
+        ),
+      )
+      .for("update");
+    if (!account || !entry || entry.accountId !== account.id) return false;
+    let statementId: string | null = null;
+    if (account.type === "credit_card") {
+      if (entry.kind !== "expense" || !account.closingDay || !account.dueDay) return false;
+      statementId = await getOrCreatePurchaseStatement(
+        tx,
+        userId,
+        { id: account.id, closingDay: account.closingDay, dueDay: account.dueDay },
+        date,
+        civilToday(new Date()),
+        confirmClosedStatement,
+      );
+      if (!statementId) return false;
+    }
+    await tx
+      .update(transactions)
+      .set({
+        status: "posted",
+        amount,
+        date,
+        statementId,
+        referenceMonth: statementId ? date.slice(0, 7) : null,
+      })
+      .where(
+        and(
+          eq(transactions.userId, userId),
+          eq(transactions.id, id),
+          eq(transactions.status, "scheduled"),
+        ),
+      );
+    return true;
+  });
 }

@@ -68,6 +68,10 @@ export function ConfirmScheduled({
                 required
               />
             </Field>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="confirmClosedStatement" /> Confirmo alterar uma fatura
+              fechada
+            </label>
             {state.message && !state.ok && <p role="alert">{state.message}</p>}
             <Button type="submit" disabled={pending}>
               Confirmar

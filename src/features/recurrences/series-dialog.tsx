@@ -34,7 +34,7 @@ export function SeriesDialog({
   return (
     <TransactionDialog
       title={
-        transaction.statementId
+        transaction.isInstallment
           ? mode === "edit"
             ? "Editar parcelas"
             : "Excluir parcelas"
@@ -58,7 +58,7 @@ export function SeriesDialog({
                 required
               />
             </label>
-            {transaction.statementId ? (
+            {transaction.isInstallment ? (
               <>
                 <input type="hidden" name="amount" value={toInputText(transaction.amount.amount)} />
                 <label className="grid gap-1 text-sm">
@@ -79,8 +79,13 @@ export function SeriesDialog({
                       ))}
                   </select>
                 </label>
+                <label className="grid gap-1 text-sm">
+                  Novo valor total da compra (R$, opcional)
+                  <Input name="total" inputMode="decimal" placeholder="Manter valor atual" />
+                </label>
                 <p className="text-muted-foreground text-sm">
-                  O valor das parcelas não pode ser alterado neste diálogo.
+                  O novo total redistribui todas as parcelas não pagas; o escopo aplica-se à
+                  descrição e à categoria.
                 </p>
               </>
             ) : (
@@ -110,12 +115,10 @@ export function SeriesDialog({
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="includePosted" /> Incluir lançamentos já confirmados
         </label>
-        {transaction.statementId && (
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" name="confirmClosedStatement" /> Confirmo alterar uma fatura
-            fechada
-          </label>
-        )}
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="confirmClosedStatement" /> Confirmo alterar uma fatura
+          fechada
+        </label>
         {state.message && !state.ok && <p role="alert">{state.message}</p>}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={onClose} disabled={pending}>

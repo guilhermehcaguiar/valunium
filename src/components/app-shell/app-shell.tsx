@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { NotificationBell } from "@/features/notifications/notification-bell";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { SidebarNav } from "./sidebar-nav";
@@ -38,6 +39,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               }}
             />
           </div>
+          <NotificationBell />
           <ThemeToggle />
         </div>
       </aside>
@@ -48,6 +50,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Logo size={26} />
           </Link>
           <div className="ml-auto flex items-center gap-2">
+            <NotificationBell />
             <ThemeToggle />
             <UserButton />
           </div>

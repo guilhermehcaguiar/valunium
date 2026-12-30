@@ -212,3 +212,126 @@ export const recurrences = pgTable(
     }).onDelete("restrict"),
   ],
 );
+
+/** Histórico de limites; um limite nulo encerra a vigência sem apagar o histórico. */
+export const budgets = pgTable(
+  "budgets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    categoryId: uuid("category_id").notNull(),
+    validFromMonth: text("valid_from_month").notNull(),
+    amount: cents("amount"),
+    currency: char("currency", { length: 3 }).notNull().default("BRL"),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("budgets_id_user_id_unique").on(t.id, t.userId),
+    uniqueIndex("budgets_user_category_month_unique").on(t.userId, t.categoryId, t.validFromMonth),
+    check("budgets_amount_positive", sql`${t.amount} is null or ${t.amount} > 0`),
+    foreignKey({
+      name: "budgets_category_user_id_fkey",
+      columns: [t.categoryId, t.userId],
+      foreignColumns: [categories.id, categories.userId],
+    }).onDelete("restrict"),
+  ],
+);
+
+export const goals = pgTable(
+  "goals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    name: text("name").notNull(),
+    target: cents("target").notNull(),
+    currency: char("currency", { length: 3 }).notNull().default("BRL"),
+    deadline: date("deadline", { mode: "string" }).notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("goals_id_user_id_unique").on(t.id, t.userId),
+    index("goals_user_idx").on(t.userId),
+    check("goals_target_positive", sql`${t.target} > 0`),
+  ],
+);
+
+export const goalMovements = pgTable(
+  "goal_movements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    goalId: uuid("goal_id").notNull(),
+    amount: cents("amount").notNull(),
+    currency: char("currency", { length: 3 }).notNull().default("BRL"),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("goal_movements_id_user_id_unique").on(t.id, t.userId),
+    index("goal_movements_user_goal_idx").on(t.userId, t.goalId),
+    check("goal_movements_amount_nonzero", sql`${t.amount} <> 0`),
+    foreignKey({
+      name: "goal_movements_goal_user_id_fkey",
+      columns: [t.goalId, t.userId],
+      foreignColumns: [goals.id, goals.userId],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    eventKey: text("event_key").notNull(),
+    type: text("type").notNull(),
+    channel: text("channel").notNull().default("in_app"),
+    title: text("title").notNull(),
+    href: text("href").notNull(),
+    priority: integer("priority").notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("notifications_id_user_id_unique").on(t.id, t.userId),
+    uniqueIndex("notifications_user_event_channel_unique").on(t.userId, t.eventKey, t.channel),
+    index("notifications_user_read_idx").on(t.userId, t.readAt),
+    check("notifications_channel_valid", sql`${t.channel} = 'in_app'`),
+  ],
+);
+
+export const notificationPreferences = pgTable(
+  "notification_preferences",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    type: text("type").notNull(),
+    channel: text("channel").notNull().default("in_app"),
+    enabled: integer("enabled").notNull().default(1),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("notification_preferences_id_user_id_unique").on(t.id, t.userId),
+    uniqueIndex("notification_preferences_user_type_channel_unique").on(
+      t.userId,
+      t.type,
+      t.channel,
+    ),
+    check("notification_preferences_enabled_valid", sql`${t.enabled} in (0, 1)`),
+    check("notification_preferences_channel_valid", sql`${t.channel} = 'in_app'`),
+  ],
+);
+
+export const notificationEvents = pgTable(
+  "notification_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    eventKey: text("event_key").notNull(),
+    type: text("type").notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("notification_events_id_user_id_unique").on(t.id, t.userId),
+    uniqueIndex("notification_events_user_key_unique").on(t.userId, t.eventKey),
+  ],
+);

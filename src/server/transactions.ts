@@ -11,7 +11,7 @@ import { civilToday } from "@/domain/dates/dates";
 import { money, type Currency } from "@/domain/money/money";
 import { createTransferEntries } from "@/domain/transfers/transfers";
 import { db } from "@/server/db";
-import { accounts, categories, statements, transactions } from "@/server/db/schema";
+import { accounts, categories, recurrences, statements, transactions } from "@/server/db/schema";
 
 const manualKinds = ["income", "expense", "refund"] as const;
 export type TransactionKind = (typeof manualKinds)[number];
@@ -62,6 +62,7 @@ export async function listTransactionsByMonth(
       parentId: parent.id,
       parentName: parent.name,
       seriesId: transactions.seriesId,
+      isInstallment: sql<boolean>`not exists (select 1 from recurrences where ${recurrences.id} = ${transactions.seriesId} and ${recurrences.userId} = ${userId}) and ${transactions.seriesId} is not null`,
       statementId: transactions.statementId,
       transferGroupId: transactions.transferGroupId,
       transferSourceName: sql<
@@ -125,6 +126,46 @@ function manualTransaction(userId: string, id: string) {
 }
 
 type WriteResult = { ok: true } | { ok: false; message: string };
+
+type CardTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+export async function getOrCreatePurchaseStatement(
+  tx: CardTx,
+  userId: string,
+  account: { id: string; closingDay: number; dueDay: number },
+  date: string,
+  today: string,
+  confirmed: boolean,
+): Promise<string | null> {
+  const month = statementMonth(date, account.closingDay);
+  const dates = statementDates(month, account.closingDay, account.dueDay);
+  const [existing] = await tx
+    .select()
+    .from(statements)
+    .where(
+      and(
+        eq(statements.userId, userId),
+        eq(statements.accountId, account.id),
+        eq(statements.referenceMonth, month),
+      ),
+    )
+    .for("update");
+  const closingDate =
+    existing && existing.closingDate <= today ? existing.closingDate : dates.closingDate;
+  if (!confirmed && requiresClosedStatementConfirmation(today, [closingDate])) return null;
+  const [statement] = await tx
+    .insert(statements)
+    .values({ userId, accountId: account.id, referenceMonth: month, ...dates })
+    .onConflictDoUpdate({
+      target: [statements.accountId, statements.referenceMonth],
+      set: {
+        closingDate: sql`case when ${statements.closingDate} > ${today} then ${dates.closingDate} else ${statements.closingDate} end`,
+        dueDate: sql`case when ${statements.closingDate} > ${today} then ${dates.dueDate} else ${statements.dueDate} end`,
+      },
+    })
+    .returning({ id: statements.id });
+  return statement.id;
+}
 
 async function saveTransaction(
   userId: string,
@@ -327,20 +368,16 @@ async function saveTransaction(
       account.dueDay &&
       account.creditLimit
     ) {
-      const month = statementMonth(input.date, account.closingDay);
-      const dates = statementDates(month, account.closingDay, account.dueDay);
-      const [statement] = await tx
-        .insert(statements)
-        .values({ userId, accountId: account.id, referenceMonth: month, ...dates })
-        .onConflictDoUpdate({
-          target: [statements.accountId, statements.referenceMonth],
-          set: {
-            closingDate: sql`case when ${statements.closingDate} > ${civilToday(new Date())} then ${dates.closingDate} else ${statements.closingDate} end`,
-            dueDate: sql`case when ${statements.closingDate} > ${civilToday(new Date())} then ${dates.dueDate} else ${statements.dueDate} end`,
-          },
-        })
-        .returning({ id: statements.id });
-      statementId = statement.id;
+      statementId = await getOrCreatePurchaseStatement(
+        tx,
+        userId,
+        { id: account.id, closingDay: account.closingDay, dueDay: account.dueDay },
+        input.date,
+        today,
+        input.confirmClosedStatement === true,
+      );
+      if (!statementId)
+        return { ok: false, message: "Confirmo alterar uma fatura fechada: marque a confirmação." };
       referenceMonth = input.date.slice(0, 7);
     }
     if (id) {

@@ -20,7 +20,7 @@ const schema = z
       .transform((value, ctx) => {
         try {
           const n = parseBRL(value);
-          if (Number.isSafeInteger(n) && n > 0) return n;
+          if (Number.isSafeInteger(n) && n > 0 && n <= 2147483647) return n;
         } catch {}
         ctx.addIssue({ code: "custom", message: "Valor inválido" });
         return z.NEVER;
@@ -82,9 +82,20 @@ export async function confirmScheduledAction(
     return { ok: false, message: "Informe valor e data válidos." };
   if (!isValidConfirmationDate(date.data, civilToday(new Date())))
     return { ok: false, message: "A data da confirmação não pode ser futura." };
-  if (!(await confirmScheduledTransaction(userId, id.data, amount, date.data)))
-    return { ok: false, message: "Previsto não encontrado ou já confirmado." };
-  for (const path of ["/lancamentos", "/painel", "/contas"]) revalidatePath(path);
+  if (
+    !(await confirmScheduledTransaction(
+      userId,
+      id.data,
+      amount,
+      date.data,
+      form.get("confirmClosedStatement") === "on",
+    ))
+  )
+    return {
+      ok: false,
+      message: "Previsto não encontrado, já confirmado ou em fatura fechada: marque a confirmação.",
+    };
+  for (const path of ["/lancamentos", "/painel", "/contas", "/faturas"]) revalidatePath(path);
   return { ok: true, message: "Previsto confirmado." };
 }
 
@@ -100,6 +111,7 @@ export async function changeRecurrenceSeriesAction(
       operation: z.enum(["edit", "delete"]),
       description: z.string().trim().max(120).optional(),
       amount: z.string().max(32).optional(),
+      total: z.string().max(32).optional(),
       categoryId: z
         .union([z.uuid(), z.literal("")])
         .optional()
@@ -120,7 +132,18 @@ export async function changeRecurrenceSeriesAction(
       !parsed.data.description
     )
       return { ok: false, message: "Informe valor e descrição válidos." };
+    let total: number | undefined;
+    if (parsed.data.total) {
+      try {
+        total = parseBRL(parsed.data.total);
+      } catch {
+        return { ok: false, message: "Informe um valor total válido." };
+      }
+      if (!Number.isSafeInteger(total) || total <= 0 || total > 2147483647)
+        return { ok: false, message: "Informe um valor total válido." };
+    }
     change = {
+      total,
       operation: "edit",
       amount,
       description: parsed.data.description,

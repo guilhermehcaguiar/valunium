@@ -5,22 +5,29 @@ import { projectedTotalBalance, totalBalance } from "@/domain/dashboard/dashboar
 import { aggregateCategorySpending } from "@/domain/dashboard/category-spending";
 import { summarizeMonth } from "@/domain/transactions/transactions";
 import { listAccounts } from "@/server/accounts";
-import { requireUserId } from "@/server/auth";
 import { listScheduledTransactions, ensureRecurrenceHorizon } from "@/server/recurrences";
 import { listTransactionsByMonth } from "@/server/transactions";
+import { db } from "@/server/db";
+import { accounts as accountTable } from "@/server/db/schema";
+import { eq } from "drizzle-orm";
 
-export async function getDashboardSummary(month: string) {
-  const userId = await requireUserId();
+export async function getDashboardSummary(userId: string, month: string) {
   await ensureRecurrenceHorizon(userId);
-  const [accounts, transactions, scheduled, statements] = await Promise.all([
+  const [accounts, transactions, scheduled, statements, anyAccounts] = await Promise.all([
     listAccounts(userId, month),
     listTransactionsByMonth(userId, month),
     listScheduledTransactions(userId),
     listUnpaidStatements(userId, civilToday(new Date())),
+    db
+      .select({ id: accountTable.id })
+      .from(accountTable)
+      .where(eq(accountTable.userId, userId))
+      .limit(1),
   ]);
 
   return {
     scheduled,
+    hasAccounts: anyAccounts.length > 0,
     statements,
     totalBalance: totalBalance(accounts),
     projectedBalance: projectedTotalBalance(

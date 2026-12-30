@@ -28,6 +28,11 @@ setup("autentica o usuário de teste e limpa execuções anteriores", async ({ p
   if (!userId)
     throw new Error("Não foi possível identificar o usuário Clerk autenticado para limpeza E2E.");
   const sql = neon(databaseUrl);
+  await sql`delete from notifications where user_id = ${userId} and title like '%E2E%'`;
+  await sql`delete from notification_events where user_id = ${userId} and (event_key like 'budget:%' and split_part(event_key, ':', 2) in (select id::text from categories where user_id = ${userId} and name like 'E2E %') or event_key like 'scheduled:%' and split_part(event_key, ':', 2) in (select id::text from transactions where user_id = ${userId} and description like '%E2E%'))`;
+  await sql`delete from goal_movements where user_id = ${userId} and goal_id in (select id from goals where user_id = ${userId} and name like 'E2E %')`;
+  await sql`delete from goals where user_id = ${userId} and name like 'E2E %'`;
+  await sql`delete from budgets where user_id = ${userId} and category_id in (select id from categories where user_id = ${userId} and name like 'E2E %')`;
   await sql`delete from transactions where user_id = ${userId} and (description like '%E2E%' or account_id in (select id from accounts where user_id = ${userId} and name like '%E2E%'))`;
   // Recorrências e faturas apontam para contas/categorias: saem antes delas.
   await sql`delete from recurrences where user_id = ${userId} and (description like '%E2E%' or account_id in (select id from accounts where user_id = ${userId} and name like '%E2E%') or category_id in (select id from categories where user_id = ${userId} and name like 'E2E %'))`;

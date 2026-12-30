@@ -1,4 +1,3 @@
-# Decisões — regras de cartão
-
-- Proposta parcial para edição do total: preservar parcelas em faturas pagas e dividir o saldo entre as demais, com o resto de centavos na primeira parcela editável. A integração e a confirmação de faturas fechadas ainda precisam ser implementadas.
-- Proposta parcial: cartão aceita recorrência de despesa, não de receita. Previstos não comprometem limite; a integração ainda não foi implementada.
+- Recorrências de despesa aceitam cartão; receitas continuam recusadas. Previsto não ocupa limite nem entra em fatura até a confirmação, cuja data determina a fatura e a competência. A alteração de fatura fechada exige confirmação.
+- Valor informado na edição é o total da compra, independente do escopo de descrição/categoria. Parcelas em faturas pagas preservam o valor; o restante é distribuído pelas demais, com centavos excedentes na primeira delas. Alterar parcela em fatura fechada exige confirmação explícita; total insuficiente é recusado.
+- Mantido o limite existente de início de recorrência nos últimos 31 dias. O E2E usa uma data civil passada nesse intervalo.
