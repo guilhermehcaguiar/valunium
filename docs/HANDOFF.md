@@ -14,13 +14,13 @@
 | — | Recorrência de despesa em cartão (assinaturas), editar valor total de parcelada, reativar conta arquivada, menu "Mais" no celular | ✅ |
 | 5 | Orçamentos (vigência, alertas 80/100%), metas (aportes/retiradas), notificações in-app (sino, central, card no painel), alertas de fatura e previsto em atraso, onboarding | ✅ |
 | 6 | Importação OFX e CSV de fatura com revisão, dedup (FITID + hash), layouts de CSV e regras de categorização aprendidas | ✅ |
-| 7 | Minha conta: exportar JSON/CSV, excluir conta (dados + Clerk), webhook `user.deleted` | ✅ (webhook precisa ser configurado no Clerk) |
+| 7 | Minha conta: exportar JSON/CSV, excluir conta (dados + Clerk), webhook `user.deleted` | ✅ |
 
 Testes: 125 unitários, 28 de integração (Neon `dev`) e 72 E2E (desktop + mobile). `pnpm build` passa.
 
 Decisões de produto das últimas etapas: `.scratch/requisitos/decisoes-*.md` (ui-lacunas, cartao-regras, etapa5, importacao, lgpd).
 
-**Migrações**: `0000`–`0005` aplicadas no **`dev`**. No **`main` (produção)** só `0000`–`0003`: aplicar `0004` (orçamentos, metas, notificações) e `0005` (importação) **antes** do próximo deploy.
+**Migrações**: `0000`–`0005` aplicadas no **`dev`** e no **`main` (produção)** (30/12/2026). Migração nova: aplicar no `main` **antes** do push que a usa.
 
 ## 2. Mapa do código
 
@@ -104,14 +104,15 @@ Padrão de uma feature:
 
 ### Deploy (confirmar com o usuário antes de qualquer passo em produção)
 - A Vercel está ligada ao GitHub (`guilhermehcaguiar/valunium`, **público**): push no `main` = deploy de produção.
-- Antes do push: `0004` e `0005` no banco `main` (checar dados contra as restrições novas).
+- Migração nova vai para o banco `main` antes do push (checar dados contra as restrições novas). Produção atende em https://valunium.vercel.app.
 - Clerk: as variáveis em Produção/Preview/Development usam as chaves da instância de **desenvolvimento**. Produção de verdade exige domínio próprio + chaves da instância de produção.
-- Webhook `user.deleted`: criar o endpoint `https://<domínio>/api/webhooks/clerk` no Clerk e salvar o segredo em `CLERK_WEBHOOK_SIGNING_SECRET` na Vercel. Sem ele a rota responde 500 (a exclusão pela tela "Minha conta" funciona sem o webhook).
+- Webhook `user.deleted`: configurado na instância de desenvolvimento do Clerk apontando para `https://valunium.vercel.app/api/webhooks/clerk`; segredo em `CLERK_WEBHOOK_SIGNING_SECRET` (só Produção, sensível). Ao migrar para a instância de produção do Clerk, recriar o endpoint lá e trocar o segredo.
 
 ### Pendências conhecidas
 - Ticket 37: auditoria de acessibilidade e performance em 4G.
 - Notificações por e-mail/push e job agendado para alertas fora do app (ADR-0006/0011).
-- Input de arquivo usa o texto padrão do navegador ("Choose File" em navegador em inglês).
+- Deploys de Preview usam o mesmo banco da produção (variáveis da integração Neon valem para os 3 ambientes). Hoje não há previews (push direto no `main`); antes de usar branches/PRs, ativar "branch por preview" na integração Neon.
+- App instalável (manifest + ícones) sem service worker: não funciona offline.
 
 ## 7. Roadmap restante (PRD §5)
 MVP concluído. Fase 2: bot do Telegram. Fase 3: investimentos (ADR-0009).

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, FieldLabel, FieldError } from "@/components/ui/field";
+import { FilePicker } from "./file-picker";
 import {
   Select,
   SelectContent,
@@ -82,7 +83,7 @@ export function ImportScreen({ options, batch }: { options: Options; batch: Batc
           </Field>
           <Field>
             <FieldLabel htmlFor="file">Arquivo OFX ou CSV (até 1 MB)</FieldLabel>
-            <Input id="file" name="file" type="file" accept=".ofx,.csv" required />
+            <FilePicker id="file" name="file" accept=".ofx,.csv" />
           </Field>
           <Field>
             <FieldLabel htmlFor="layout">Layout de CSV de fatura</FieldLabel>

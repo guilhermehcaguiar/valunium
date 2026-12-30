@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import { ptBR } from "@clerk/localizations";
@@ -20,6 +20,17 @@ export const metadata: Metadata = {
   title: { default: "Valunium", template: "%s · Valunium" },
   description:
     "Controle financeiro pessoal: contas, cartões com faturas e parcelas, orçamentos e metas.",
+  applicationName: "Valunium",
+  appleWebApp: { capable: true, title: "Valunium", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
+};
+
+export const viewport: Viewport = {
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f4ef" },
+    { media: "(prefers-color-scheme: dark)", color: "#0d0e11" },
+  ],
 };
 
 export default function RootLayout({ children, transaction }: LayoutProps<"/">) {
