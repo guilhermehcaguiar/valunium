@@ -1,27 +1,26 @@
 # Handoff — estado atual e próximas tarefas
 
-> Atualizado em 2026-12-03. Documento para retomar o trabalho com outro agente (ex.: Codex).
+> Atualizado em 2026-12-30. Documento para retomar o trabalho com outro agente (ex.: Codex).
 > Leia antes: `CLAUDE.md` (regras inegociáveis), `docs/PRD.md` (escopo e regras de negócio), `docs/GLOSSARY.md` (termos), `docs/adr/` (decisões), `docs/DESIGN.md` (design).
 
 ## 1. Onde estamos
 
-**Etapas 1 a 4 do MVP** (PRD §5) implementadas e testadas; **nada foi para produção ainda**.
+**MVP completo (Etapas 1 a 7 do PRD §5)**, testado localmente; produção ainda com as versões de 27 dias atrás até o próximo push no `main`.
 
 | Etapa | Conteúdo | Status |
 |---|---|---|
-| 1 | Setup, auth (Clerk), contas, categorias (com mesclagem), lançamentos, ajuste de saldo de investimento | ✅ |
-| 2 | Painel (resumo do mês, gastos por categoria) + transferências | ✅ |
-| 3 | Cartão: faturas, parcelamento, pagamento total/parcial, estorno, limite disponível, proteção de fatura fechada | ✅ |
-| 4 | Recorrências (previstos + confirmação), edição de séries com escopo, projeção de saldo | ✅ |
-| — | Landing page pública (`/`) | pendente |
-| — | Deploy na Vercel (preview → produção) | pendente |
-| 5–7 | Orçamentos/metas/notificações, importação, LGPD | pendente |
+| 1–4 | Contas, categorias, lançamentos, painel, transferências, cartão (faturas, parcelas, estorno), recorrências e séries | ✅ |
+| — | Filtros e busca de lançamentos, seletor de cartão em Faturas, painel enxuto com projeção, landing page pública | ✅ |
+| — | Recorrência de despesa em cartão (assinaturas), editar valor total de parcelada, reativar conta arquivada, menu "Mais" no celular | ✅ |
+| 5 | Orçamentos (vigência, alertas 80/100%), metas (aportes/retiradas), notificações in-app (sino, central, card no painel), alertas de fatura e previsto em atraso, onboarding | ✅ |
+| 6 | Importação OFX e CSV de fatura com revisão, dedup (FITID + hash), layouts de CSV e regras de categorização aprendidas | ✅ |
+| 7 | Minha conta: exportar JSON/CSV, excluir conta (dados + Clerk), webhook `user.deleted` | ✅ (webhook precisa ser configurado no Clerk) |
 
-Testes: 86 unitários (`pnpm test`), 22 de integração contra o Neon `dev` (`pnpm test:int`) e 48 E2E (`pnpm test:e2e`, desktop + mobile). `pnpm build` passa.
+Testes: 125 unitários, 28 de integração (Neon `dev`) e 72 E2E (desktop + mobile). `pnpm build` passa.
 
-Tickets das etapas (formato local) em `.scratch/requisitos/issues/` (01–25 `done`); decisões de domínio das Etapas 3–4 em `.scratch/requisitos/decisoes-etapas-3-4.md` (resumo em §4).
+Decisões de produto das últimas etapas: `.scratch/requisitos/decisoes-*.md` (ui-lacunas, cartao-regras, etapa5, importacao, lgpd).
 
-**Migrações**: `drizzle/0000`–`0003` aplicadas no **`dev`** e no **`main` (produção)** em 2026-12-03 (produção estava vazia; schema conferido igual ao do dev). Toda migração nova precisa ir aos dois antes do deploy.
+**Migrações**: `0000`–`0005` aplicadas no **`dev`**. No **`main` (produção)** só `0000`–`0003`: aplicar `0004` (orçamentos, metas, notificações) e `0005` (importação) **antes** do próximo deploy.
 
 ## 2. Mapa do código
 
@@ -87,6 +86,12 @@ Padrão de uma feature:
   - Rádios do formulário são customizados: clique no texto (`getByText("Estorno", { exact: true })`), não `.check()`.
   - Worktrees dentro do repo (`.alethe/worktrees`) travam o `next dev`: remova antes do E2E.
 
+- **Tabela nova com `user_id`** precisa entrar em `src/server/account-deletion.ts` (ordem das FKs), em `src/server/export.ts` + `src/domain/export/entities.ts` e no seed de `account-deletion.int.test.ts` (o teste falha se a exportação vier vazia).
+- **Notificações**: `evaluateNotifications` e `listNotifications` usam `cache()` do React (uma execução por requisição); são chamadas no AuthGate, no painel, em /notificacoes e nos dois sinos.
+- **Clerk**: `<SignIn/>`/`<SignUp/>` precisam de `routing="path"` e `path` (sem isso, loop de redirect e formulário não aparece). App no Clerk se chama "Valunium", gerenciado pela integração da Vercel (acesse com `vercel integration open clerk clerk-teal-ferry`; no dashboard.clerk.com fica na organização "Guihca's projects"). Nome e sobrenome obrigatórios no cadastro (dev e prod).
+- **Workers em worktree** (alethe/Codex) podem reescrever os atalhos de `node_modules/.bin` para o caminho da worktree; depois de remover worktrees, rode `pnpm install --offline --frozen-lockfile`.
+- **Server actions**: `bodySizeLimit` de 2 MB em `next.config.ts` (importação limita o arquivo a 1 MB na action).
+
 ## 5. Forma de trabalhar (combinado com o usuário)
 
 - **Dividir o trabalho em tarefas rastreáveis** e atualizar o status (o usuário acompanha o progresso).
@@ -98,25 +103,15 @@ Padrão de uma feature:
 ## 6. Próximas tarefas
 
 ### Deploy (confirmar com o usuário antes de qualquer passo em produção)
-- Migrações `0000`–`0003` já estão no `main`. Migrações futuras: aplicar no `main` antes do deploy, checando antes os dados contra as restrições novas.
-- Clerk: hoje só existe a instância de desenvolvimento. Produção exige instância de produção e domínio próprio — decidir com o usuário (ou publicar como preview com as chaves de dev por enquanto). Renomear o app no Clerk de "clerk-teal-ferry" para "Valunium".
-- `vercel deploy` (preview) → validar fluxo → produção só com confirmação.
+- A Vercel está ligada ao GitHub (`guilhermehcaguiar/valunium`, **público**): push no `main` = deploy de produção.
+- Antes do push: `0004` e `0005` no banco `main` (checar dados contra as restrições novas).
+- Clerk: as variáveis em Produção/Preview/Development usam as chaves da instância de **desenvolvimento**. Produção de verdade exige domínio próprio + chaves da instância de produção.
+- Webhook `user.deleted`: criar o endpoint `https://<domínio>/api/webhooks/clerk` no Clerk e salvar o segredo em `CLERK_WEBHOOK_SIGNING_SECRET` na Vercel. Sem ele a rota responde 500 (a exclusão pela tela "Minha conta" funciona sem o webhook).
 
-### Landing page pública (`/`)
-- Pública, já liberada no proxy. Usuário logado vai direto para `/painel` (checar sessão dentro de Suspense).
-- Hero com proposta de valor; destaques (cartão com faturas e parcelas, recorrências, orçamentos, metas, importação, bot no Telegram como "em breve"); CTAs "Criar conta grátis" (`/cadastro`) e "Entrar" (`/entrar`); rodapé. Seguir `docs/DESIGN.md`.
-
-### Etapa 5 — Orçamentos, metas e notificações in-app
-Tickets 26–31 em `.scratch/requisitos/issues/` (ainda rascunhos: refinar critérios antes). Orçamento usa competência (`reference_month ?? mês(date)`, estornos abatem). Notificações seguem ADR-0006 (evento → canal `in_app`, idempotência). Alertas de fatura e previsto em atraso (ticket 30) dependem do que já existe.
-
-### Pendências conhecidas (fora de escopo até aqui)
-- Recorrência em conta de cartão (hoje recusada).
-- Editar o **valor** de compra parcelada (hoje só descrição/categoria com escopo).
-- Job agendado para o horizonte de recorrência, quando houver alertas fora do app (ADR-0011).
+### Pendências conhecidas
+- Ticket 37: auditoria de acessibilidade e performance em 4G.
+- Notificações por e-mail/push e job agendado para alertas fora do app (ADR-0006/0011).
+- Input de arquivo usa o texto padrão do navegador ("Choose File" em navegador em inglês).
 
 ## 7. Roadmap restante (PRD §5)
-5. Orçamentos, metas e notificações in-app.
-6. Importação OFX/CSV com deduplicação, regras de categorização e revisão.
-7. Exportar dados e excluir conta (LGPD), incluindo o usuário no Clerk e o webhook `user.deleted` (ADR-0010).
-
-Fase 2: bot do Telegram. Fase 3: investimentos (ADR-0009).
+MVP concluído. Fase 2: bot do Telegram. Fase 3: investimentos (ADR-0009).
