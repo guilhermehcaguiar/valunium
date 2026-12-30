@@ -137,6 +137,8 @@ export const transactions = pgTable(
     date: date("date", { mode: "string" }).notNull(),
     description: text("description").notNull(),
     notes: text("notes"),
+    externalId: text("external_id"),
+    dedupeHash: text("dedupe_hash"),
     /** Liga os dois lados de uma transferência. */
     transferGroupId: uuid("transfer_group_id"),
     /** Série de recorrência ou parcelamento (ADR-0007). */
@@ -145,6 +147,10 @@ export const transactions = pgTable(
     ...timestamps,
   },
   (t) => [
+    uniqueIndex("transactions_user_account_external_unique")
+      .on(t.userId, t.accountId, t.externalId)
+      .where(sql`${t.externalId} is not null`),
+    index("transactions_user_account_dedupe_idx").on(t.userId, t.accountId, t.dedupeHash),
     index("transactions_user_date_idx").on(t.userId, t.date),
     index("transactions_account_idx").on(t.accountId, t.date),
     index("transactions_category_idx").on(t.userId, t.categoryId),
@@ -333,5 +339,91 @@ export const notificationEvents = pgTable(
   (t) => [
     uniqueIndex("notification_events_id_user_id_unique").on(t.id, t.userId),
     uniqueIndex("notification_events_user_key_unique").on(t.userId, t.eventKey),
+  ],
+);
+
+export const importBatches = pgTable(
+  "import_batches",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    accountId: uuid("account_id").notNull(),
+    format: text("format").notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("import_batches_id_user_id_unique").on(t.id, t.userId),
+    index("import_batches_user_idx").on(t.userId),
+    foreignKey({
+      name: "import_batches_account_user_fk",
+      columns: [t.accountId, t.userId],
+      foreignColumns: [accounts.id, accounts.userId],
+    }).onDelete("restrict"),
+  ],
+);
+
+export const importItems = pgTable(
+  "import_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    batchId: uuid("batch_id").notNull(),
+    date: date("date", { mode: "string" }).notNull(),
+    description: text("description").notNull(),
+    amount: cents("amount").notNull(),
+    externalId: text("external_id"),
+    dedupeHash: text("dedupe_hash").notNull(),
+    suggestedCategoryId: uuid("suggested_category_id"),
+  },
+  (t) => [
+    uniqueIndex("import_items_id_user_id_unique").on(t.id, t.userId),
+    index("import_items_user_batch_idx").on(t.userId, t.batchId),
+    foreignKey({
+      name: "import_items_batch_user_fk",
+      columns: [t.batchId, t.userId],
+      foreignColumns: [importBatches.id, importBatches.userId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "import_items_category_user_fk",
+      columns: [t.suggestedCategoryId, t.userId],
+      foreignColumns: [categories.id, categories.userId],
+    }).onDelete("restrict"),
+  ],
+);
+
+export const categorizationRules = pgTable(
+  "categorization_rules",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    pattern: text("pattern").notNull(),
+    categoryId: uuid("category_id").notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("categorization_rules_id_user_id_unique").on(t.id, t.userId),
+    uniqueIndex("categorization_rules_user_pattern_unique").on(t.userId, t.pattern),
+    foreignKey({
+      name: "categorization_rules_category_user_fk",
+      columns: [t.categoryId, t.userId],
+      foreignColumns: [categories.id, categories.userId],
+    }).onDelete("restrict"),
+  ],
+);
+
+export const csvLayouts = pgTable(
+  "csv_layouts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    name: text("name").notNull(),
+    dateColumn: text("date_column").notNull(),
+    descriptionColumn: text("description_column").notNull(),
+    amountColumn: text("amount_column").notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("csv_layouts_id_user_id_unique").on(t.id, t.userId),
+    uniqueIndex("csv_layouts_user_name_unique").on(t.userId, t.name),
   ],
 );

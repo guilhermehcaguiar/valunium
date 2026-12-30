@@ -36,6 +36,13 @@
       "when": 1798635908276,
       "tag": "0004_etapa5_orcamentos_metas_notificacoes",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798637504253,
+      "tag": "0005_etapa6_importacao",
+      "breakpoints": true
     }
   ]
 }

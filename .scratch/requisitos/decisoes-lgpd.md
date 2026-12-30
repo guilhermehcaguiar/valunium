@@ -1,0 +1,3 @@
+- Exportação JSON inclui todas as tabelas de usuário, com valores em centavos e moeda; CSV inclui centavos e texto em reais com vírgula, protegido contra fórmulas.
+- Exclusão remove primeiro os dados em transação e depois o usuário no Clerk; falha no Clerk permite nova tentativa e informa que os dados já foram removidos.
+- Preferências e eventos de notificação têm CSVs próprios; o perfil é gerenciado pelo UserButton do Clerk.

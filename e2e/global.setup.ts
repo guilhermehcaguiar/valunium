@@ -33,6 +33,9 @@ setup("autentica o usuário de teste e limpa execuções anteriores", async ({ p
   await sql`delete from goal_movements where user_id = ${userId} and goal_id in (select id from goals where user_id = ${userId} and name like 'E2E %')`;
   await sql`delete from goals where user_id = ${userId} and name like 'E2E %'`;
   await sql`delete from budgets where user_id = ${userId} and category_id in (select id from categories where user_id = ${userId} and name like 'E2E %')`;
+  await sql`delete from csv_layouts where user_id = ${userId} and name like 'E2E %'`;
+  await sql`delete from import_batches where user_id = ${userId} and account_id in (select id from accounts where user_id = ${userId} and name like '%E2E%')`;
+  await sql`delete from categorization_rules where user_id = ${userId} and category_id in (select id from categories where user_id = ${userId} and name like 'E2E %')`;
   await sql`delete from transactions where user_id = ${userId} and (description like '%E2E%' or account_id in (select id from accounts where user_id = ${userId} and name like '%E2E%'))`;
   // Recorrências e faturas apontam para contas/categorias: saem antes delas.
   await sql`delete from recurrences where user_id = ${userId} and (description like '%E2E%' or account_id in (select id from accounts where user_id = ${userId} and name like '%E2E%') or category_id in (select id from categories where user_id = ${userId} and name like 'E2E %'))`;

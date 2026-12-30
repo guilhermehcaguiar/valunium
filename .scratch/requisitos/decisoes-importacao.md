@@ -1,0 +1,3 @@
+- Regras aprendidas usam a descrição inteira normalizada (sem acentos, caixa ou espaços repetidos); correspondência exata.
+- CSV de fatura: valor positivo é compra e negativo é estorno; seleção explícita permite confirmar alterações em faturas fechadas.
+- A sugestão sem regra usa a primeira categoria ativa do tipo; duplicados são excluídos por padrão e impedidos na confirmação.
