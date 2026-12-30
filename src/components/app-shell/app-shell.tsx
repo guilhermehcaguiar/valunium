@@ -13,17 +13,12 @@ import { TabBar } from "./tab-bar";
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="mx-auto grid min-h-svh w-full max-w-[1480px] grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-svh flex-col gap-7 border-r border-sidebar-border px-4 py-6 lg:flex">
+      <aside className="border-sidebar-border sticky top-0 hidden h-svh flex-col gap-7 border-r px-4 py-6 lg:flex">
         <Link href="/painel" className="px-2" aria-label="Valunium — visão geral">
           <Logo />
         </Link>
-        <div className="flex flex-col gap-2">
-          <span className="px-2.5 text-[11px] tracking-[0.08em] text-muted-foreground uppercase">
-            Finanças
-          </span>
-          <SidebarNav />
-        </div>
-        <div className="mt-auto flex items-center justify-between gap-2 rounded-xl border border-border bg-card p-2.5">
+        <SidebarNav />
+        <div className="border-border bg-card mt-auto flex items-center justify-between gap-2 rounded-xl border p-2.5">
           {/* Sem nome no Clerk, o rótulo é o e-mail: precisa encolher e truncar para não vazar do card. */}
           <div className="flex min-w-0 flex-1">
             <UserButton
@@ -45,7 +40,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-background/80 px-4 py-3 backdrop-blur-md lg:hidden">
+        <header className="border-border bg-background/80 sticky top-0 z-30 flex items-center gap-3 border-b px-4 py-3 backdrop-blur-md lg:hidden">
           <Link href="/painel" aria-label="Valunium — visão geral">
             <Logo size={26} />
           </Link>
@@ -76,7 +71,7 @@ export function PageHeader({
     <div className="mb-6 flex flex-wrap items-end gap-3">
       <div className="min-w-0">
         <h1 className="text-2xl font-medium tracking-tight">{title}</h1>
-        {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
+        {description && <p className="text-muted-foreground mt-0.5 text-sm">{description}</p>}
       </div>
       <div className="ml-auto flex items-center gap-2">{actions}</div>
     </div>

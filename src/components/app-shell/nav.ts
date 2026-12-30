@@ -7,15 +7,20 @@ import {
   Repeat,
   PiggyBank,
   Target,
+  FileUp,
+  UserRound,
   type LucideIcon,
 } from "lucide-react";
+
+export const NAV_GROUPS = ["Finanças", "Planejamento", "Dados"] as const;
+export type NavGroup = (typeof NAV_GROUPS)[number];
 
 export interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
   mobile: "primary" | "more";
-  group: "Finanças" | "Planejamento";
+  group: NavGroup;
 }
 
 /** Itens de navegação disponíveis. Novas telas entram aqui a cada etapa do roadmap. */
@@ -40,4 +45,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "Planejamento",
   },
   { href: "/metas", label: "Metas", icon: Target, mobile: "more", group: "Planejamento" },
+  { href: "/importar", label: "Importar", icon: FileUp, mobile: "more", group: "Dados" },
+  { href: "/conta", label: "Minha conta", icon: UserRound, mobile: "more", group: "Dados" },
 ];
