@@ -1,7 +1,27 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { auth } from "@clerk/nextjs/server";
+import { Suspense } from "react";
+import { LandingPage } from "@/components/landing/landing-page";
+
+export const metadata: Metadata = {
+  title: { absolute: "Valunium — controle financeiro pessoal" },
+  description: "Controle suas contas, cartões, parcelas e recorrências com clareza no Valunium.",
+};
+
+async function AuthRedirect() {
+  const { userId } = await auth();
+  if (userId) redirect("/painel");
+  return null;
+}
+
 export default function Home() {
   return (
-    <main className="flex flex-1 items-center justify-center">
-      <h1 className="text-2xl font-medium">Valunium</h1>
-    </main>
+    <>
+      <Suspense fallback={null}>
+        <AuthRedirect />
+      </Suspense>
+      <LandingPage />
+    </>
   );
 }

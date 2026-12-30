@@ -16,7 +16,7 @@ import {
 } from "@/domain/dates/dates";
 import { formatMoney, money, type Currency, type Money } from "@/domain/money/money";
 import { categorySpendingPercentage } from "@/domain/dashboard/category-spending";
-import { scheduledUrgency } from "@/domain/recurrences/recurrences";
+import { NamePrompt } from "@/features/profile/name-prompt";
 import { ConfirmScheduled } from "@/features/recurrences/confirm-scheduled";
 import { cn } from "@/lib/utils";
 import { getDashboardSummary } from "@/server/dashboard";
@@ -43,9 +43,13 @@ async function DashboardContent({ searchParams }: Pick<PageProps<"/painel">, "se
       : referenceMonth(today);
   const summary = await getDashboardSummary(month);
   const showAllCategories = params.categorias === "todas";
+  const showAllStatements = params.faturas === "todas";
   const categoryItems = showAllCategories
     ? summary.categorySpending.categories
     : summary.categorySpending.categories.slice(0, 4);
+  const scheduled = summary.scheduled
+    .filter((entry) => referenceMonth(entry.date) === month)
+    .sort((a, b) => a.date.localeCompare(b.date));
   const previous = shiftMonth(month, -1);
   const next = shiftMonth(month, 1);
 
@@ -63,7 +67,9 @@ async function DashboardContent({ searchParams }: Pick<PageProps<"/painel">, "se
         description="Seu resumo financeiro aparece aqui."
         actions={<NewTransactionButton />}
       />
+      {/* Espaço reservado para um alerta futuro. */}
       <div className="grid gap-5">
+        {!user?.firstName && <NamePrompt />}
         <nav
           aria-label="Selecionar mês"
           className="bg-card flex w-fit max-w-full items-center gap-1 rounded-xl border p-1"
@@ -103,7 +109,7 @@ async function DashboardContent({ searchParams }: Pick<PageProps<"/painel">, "se
           >
             {formatMoney(summary.totalBalance)}
           </p>
-          <dl className="mt-5 grid grid-cols-1 gap-4 border-t pt-4 sm:grid-cols-3">
+          <dl className="mt-5 grid grid-cols-3 gap-3 border-t pt-4 sm:gap-4">
             {(
               [
                 ["Receitas", summary.month.income, "text-positive"],
@@ -112,13 +118,19 @@ async function DashboardContent({ searchParams }: Pick<PageProps<"/painel">, "se
               ] as const
             ).map(([label, value, color]) => (
               <div key={label}>
-                <dt className="text-muted-foreground text-sm">{label}</dt>
-                <dd className={cn("tabular text-xl font-medium wrap-break-word", color)}>
+                <dt className="text-muted-foreground text-xs sm:text-sm">{label}</dt>
+                <dd className={cn("tabular text-sm font-medium wrap-break-word sm:text-xl", color)}>
                   {formatMoney(value)}
                 </dd>
               </div>
             ))}
           </dl>
+          {month >= referenceMonth(today) && (
+            <p className="text-muted-foreground mt-4 text-sm">
+              Previsto para o fim do mês:{" "}
+              <span className="tabular">{formatMoney(summary.projectedBalance)}</span>
+            </p>
+          )}
         </section>
         <section
           aria-label="Gastos por categoria"
@@ -151,10 +163,13 @@ async function DashboardContent({ searchParams }: Pick<PageProps<"/painel">, "se
                 );
                 return (
                   <li key={category.id}>
-                    <div className="flex items-center justify-between gap-4 text-sm">
+                    <Link
+                      href={`/lancamentos?mes=${month}&categoria=${category.id}`}
+                      className="flex items-center justify-between gap-4 text-sm hover:underline"
+                    >
                       <span className="min-w-0 truncate font-medium">{category.name}</span>
                       <span className="tabular shrink-0">{formatMoney(category.amount)}</span>
-                    </div>
+                    </Link>
                     <div className="mt-2 flex items-center gap-3">
                       <div
                         role="progressbar"
@@ -187,53 +202,32 @@ async function DashboardContent({ searchParams }: Pick<PageProps<"/painel">, "se
             </span>
           </p>
         </section>
-        <section aria-label="Faturas" className="bg-card shadow-card rounded-2xl border p-5 sm:p-6">
-          <h2 className="font-medium">Faturas</h2>
-          {summary.statements.length === 0 ? (
-            <p className="text-muted-foreground mt-4 text-sm">Nenhuma fatura pendente.</p>
-          ) : (
-            <ul className="mt-4 divide-y">
-              {summary.statements.map((item) => (
-                <li key={item.id} className="py-3">
-                  <Link
-                    href={`/faturas?conta=${item.accountId}&mes=${item.referenceMonth}`}
-                    className="flex flex-wrap justify-between gap-3 hover:underline"
-                  >
-                    <span>
-                      {item.accountName}
-                      <br />
-                      <span className="text-muted-foreground text-sm">
-                        Vencimento: {formatDate(item.dueDate)}
-                      </span>
-                    </span>
-                    <span className="tabular text-right text-sm">
-                      Total: {formatMoney(money(item.total))}
-                      <br />
-                      Restante: {formatMoney(money(item.total - item.paid))}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-        <section
-          aria-label="A confirmar"
-          className="bg-card shadow-card rounded-2xl border p-5 sm:p-6"
-        >
-          <h2 className="font-medium">A confirmar</h2>
-          {summary.scheduled.filter((entry) => scheduledUrgency(entry.date, today)).length === 0 ? (
-            <p className="text-muted-foreground mt-4 text-sm">Nenhum previsto a confirmar.</p>
-          ) : (
-            <ul className="mt-4 space-y-3">
-              {summary.scheduled
-                .filter((entry) => scheduledUrgency(entry.date, today))
-                .map((entry) => (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <section
+            aria-label="A confirmar"
+            className="bg-card shadow-card rounded-2xl border p-5 sm:p-6"
+          >
+            <div className="flex items-center justify-between gap-4">
+              <h2 className="font-medium">A confirmar</h2>
+              {scheduled.length > 0 && (
+                <Link
+                  href={`/lancamentos?status=scheduled&mes=${month}`}
+                  className="text-muted-foreground text-sm hover:underline"
+                >
+                  Ver todos
+                </Link>
+              )}
+            </div>
+            {scheduled.length === 0 ? (
+              <p className="text-muted-foreground mt-4 text-sm">Nenhum previsto a confirmar.</p>
+            ) : (
+              <ul className="mt-4 space-y-3">
+                {scheduled.slice(0, 3).map((entry) => (
                   <li key={entry.id} className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <p>{entry.description}</p>
                       <p className="text-muted-foreground text-sm">
-                        {scheduledUrgency(entry.date, today) === "overdue" ? "Em atraso · " : ""}
+                        {entry.date < today ? "Em atraso · " : ""}
                         {formatDate(entry.date)} ·{" "}
                         {formatMoney(money(entry.amount, entry.currency as Currency))}
                       </p>
@@ -241,9 +235,53 @@ async function DashboardContent({ searchParams }: Pick<PageProps<"/painel">, "se
                     <ConfirmScheduled id={entry.id} amount={entry.amount} date={entry.date} />
                   </li>
                 ))}
-            </ul>
-          )}
-        </section>
+              </ul>
+            )}
+          </section>
+          <section
+            aria-label="Faturas"
+            className="bg-card shadow-card rounded-2xl border p-5 sm:p-6"
+          >
+            <div className="flex items-center justify-between gap-4">
+              <h2 className="font-medium">Faturas abertas</h2>
+              {summary.statements.length > 3 && (
+                <Link
+                  href={`/painel?mes=${month}${showAllStatements ? "" : "&faturas=todas"}`}
+                  className="text-muted-foreground text-sm hover:underline"
+                >
+                  {showAllStatements ? "Ver menos" : `Ver todas (${summary.statements.length})`}
+                </Link>
+              )}
+            </div>
+            {summary.statements.length === 0 ? (
+              <p className="text-muted-foreground mt-4 text-sm">Nenhuma fatura pendente.</p>
+            ) : (
+              <ul className="mt-4 divide-y">
+                {(showAllStatements ? summary.statements : summary.statements.slice(0, 3)).map(
+                  (item) => (
+                    <li key={item.id} className="py-3">
+                      <Link
+                        href={`/faturas?conta=${item.accountId}&mes=${item.referenceMonth}`}
+                        className="flex flex-wrap justify-between gap-3 hover:underline"
+                      >
+                        <span>
+                          {item.accountName}
+                          <br />
+                          <span className="text-muted-foreground text-sm">
+                            Vencimento: {formatDate(item.dueDate)}
+                          </span>
+                        </span>
+                        <span className="tabular text-right text-sm">
+                          Restante: {formatMoney(money(item.total - item.paid))}
+                        </span>
+                      </Link>
+                    </li>
+                  ),
+                )}
+              </ul>
+            )}
+          </section>
+        </div>
       </div>
     </>
   );

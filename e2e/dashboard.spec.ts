@@ -79,4 +79,12 @@ test("painel ordena as categorias pelas despesas do mês", async ({ page }, test
   await expect(rows.nth(0)).toContainText("R$ 80,00");
   await expect(rows.nth(1)).toContainText("Alimentação");
   await expect(rows.nth(1)).toContainText("R$ 20,00");
+
+  await rows
+    .nth(0)
+    .getByRole("link", { name: /Moradia/ })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/lancamentos\\?mes=${month}&categoria=[^&]+`));
+  await expect(page.getByRole("listitem").filter({ hasText: higherExpense })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: lowerExpense })).toHaveCount(0);
 });

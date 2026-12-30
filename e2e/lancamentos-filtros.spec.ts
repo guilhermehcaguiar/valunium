@@ -28,7 +28,7 @@ test("combina filtros de lançamentos e preserva-os na navegação", async ({ pa
     await expect(page.getByRole("heading", { name: "Lançamentos", exact: true })).toBeVisible();
   }
   await page.goto(`/lancamentos?mes=${month}`);
-  await page.getByLabel("Buscar lançamentos").fill("cafe");
+  await page.getByLabel("Buscar lançamentos").filter({ visible: true }).fill("cafe");
   await expect(page.getByText("Café E2E filtros")).toBeVisible();
   await expect(page.getByText("Salário E2E filtros")).toHaveCount(0);
   await expect(page.getByLabel("Resumo do mês")).toContainText("R$ 30,00");

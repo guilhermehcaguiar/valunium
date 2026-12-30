@@ -1,7 +1,7 @@
 import "server-only";
 import { civilToday } from "@/domain/dates/dates";
 import { listUnpaidStatements } from "@/server/statements";
-import { totalBalance } from "@/domain/dashboard/dashboard";
+import { projectedTotalBalance, totalBalance } from "@/domain/dashboard/dashboard";
 import { aggregateCategorySpending } from "@/domain/dashboard/category-spending";
 import { summarizeMonth } from "@/domain/transactions/transactions";
 import { listAccounts } from "@/server/accounts";
@@ -13,7 +13,7 @@ export async function getDashboardSummary(month: string) {
   const userId = await requireUserId();
   await ensureRecurrenceHorizon(userId);
   const [accounts, transactions, scheduled, statements] = await Promise.all([
-    listAccounts(userId),
+    listAccounts(userId, month),
     listTransactionsByMonth(userId, month),
     listScheduledTransactions(userId),
     listUnpaidStatements(userId, civilToday(new Date())),
@@ -23,6 +23,12 @@ export async function getDashboardSummary(month: string) {
     scheduled,
     statements,
     totalBalance: totalBalance(accounts),
+    projectedBalance: projectedTotalBalance(
+      accounts.map((account) => ({
+        ...account,
+        projectedBalance: account.projectedBalance ?? account.balance,
+      })),
+    ),
     month: summarizeMonth(transactions),
     categorySpending: aggregateCategorySpending(
       transactions.map((transaction) => ({

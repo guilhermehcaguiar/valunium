@@ -22,3 +22,16 @@ describe("totalBalance", () => {
     ).toThrow(/moedas diferentes/);
   });
 });
+
+describe("projectedTotalBalance", () => {
+  it("sums projected balances excluding credit cards", async () => {
+    const { projectedTotalBalance } = await import("@/domain/dashboard/dashboard");
+    expect(
+      projectedTotalBalance([
+        { type: "checking", projectedBalance: money(12_500) },
+        { type: "savings", projectedBalance: money(-2_000) },
+        { type: "credit_card", projectedBalance: money(9_000) },
+      ]),
+    ).toEqual(money(10_500));
+  });
+});

@@ -36,7 +36,8 @@ test("painel mostra fatura pendente e abre a fatura do cartão", async ({ page }
   await form.getByRole("button", { name: "Criar lançamento" }).click();
   await expect(form).toBeHidden();
   await expect(page.getByText("Lançamento criado.")).toBeVisible();
-  await page.goto("/painel");
+  // O painel mostra só as 3 faturas mais urgentes; "Ver todas" lista o resto.
+  await page.goto("/painel?faturas=todas");
   const item = page
     .getByRole("region", { name: "Faturas" })
     .getByRole("link")

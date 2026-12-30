@@ -9,3 +9,12 @@ export function totalBalance(accounts: readonly BalanceAccount[]): Money {
     .filter((account) => account.type !== "credit_card")
     .reduce((total, account) => add(total, account.balance), money(0));
 }
+
+/** Saldo projetado das contas ativas, excluindo cartões. */
+export function projectedTotalBalance(
+  accounts: readonly { type: AccountType; projectedBalance: Money }[],
+): Money {
+  return accounts
+    .filter((account) => account.type !== "credit_card")
+    .reduce((total, account) => add(total, account.projectedBalance), money(0));
+}
