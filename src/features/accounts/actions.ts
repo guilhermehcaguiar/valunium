@@ -9,6 +9,7 @@ import {
   archiveAccount,
   createAccount,
   updateAccount,
+  unarchiveAccount,
   createBalanceAdjustmentEntry,
 } from "@/server/accounts";
 import { requireUserId } from "@/server/auth";
@@ -103,4 +104,13 @@ export async function adjustInvestmentBalanceAction(
   revalidatePath("/lancamentos");
   revalidatePath("/painel");
   return { ok: true, message: result.changed ? "Saldo ajustado." : "O saldo já está atualizado." };
+}
+
+export async function unarchiveAccountAction(id: string): Promise<FormState> {
+  const userId = await requireUserId();
+  if (!z.uuid().safeParse(id).success) return { ok: false, message: "Conta não encontrada." };
+  const ok = await unarchiveAccount(userId, id);
+  revalidatePath("/contas");
+  revalidatePath("/painel");
+  return ok ? { ok: true } : { ok: false, message: "Conta arquivada não encontrada." };
 }

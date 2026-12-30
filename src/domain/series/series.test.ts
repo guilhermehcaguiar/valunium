@@ -48,3 +48,24 @@ it("exige confirmação de efetivados e de faturas fechadas separadamente", asyn
   expect(selectInstallments(items, 1, "all", "2030-01-01", false, true).selected).toEqual([]);
   expect(selectInstallments(items, 1, "all", "2030-01-01", true, true).selected).toEqual(items);
 });
+
+it("redistribui o total restante sem alterar parcelas pagas", async () => {
+  const { redistributeInstallments } = await import("./series");
+  expect(
+    redistributeInstallments(1001, [
+      { index: 1, amount: 300, paid: true },
+      { index: 2, amount: 350, paid: false },
+      { index: 3, amount: 350, paid: false },
+    ]),
+  ).toEqual([
+    { index: 2, amount: 351 },
+    { index: 3, amount: 350 },
+  ]);
+  expect(() =>
+    redistributeInstallments(301, [
+      { index: 1, amount: 300, paid: true },
+      { index: 2, amount: 350, paid: false },
+      { index: 3, amount: 350, paid: false },
+    ]),
+  ).toThrow();
+});

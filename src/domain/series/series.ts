@@ -48,3 +48,25 @@ export function selectInstallments<T extends SeriesItem & { closingDate: string 
     ),
   };
 }
+
+/** Redistribui o total após preservar os valores das parcelas em faturas pagas. */
+export function redistributeInstallments(
+  total: number,
+  items: readonly { index: number; amount: number; paid: boolean }[],
+): { index: number; amount: number }[] {
+  const fixed = items.filter((item) => item.paid).reduce((sum, item) => sum + item.amount, 0);
+  const editable = items.filter((item) => !item.paid).sort((a, b) => a.index - b.index);
+  const remaining = total - fixed;
+  if (
+    !Number.isSafeInteger(total) ||
+    !Number.isSafeInteger(fixed) ||
+    !editable.length ||
+    remaining < editable.length
+  )
+    throw new RangeError("Valor total inválido para as parcelas restantes.");
+  const part = Math.floor(remaining / editable.length);
+  return editable.map((item, i) => ({
+    index: item.index,
+    amount: part + (i === 0 ? remaining % editable.length : 0),
+  }));
+}

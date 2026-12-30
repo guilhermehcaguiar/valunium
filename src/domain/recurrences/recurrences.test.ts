@@ -72,3 +72,10 @@ it("descreve a frequência em português", async () => {
   expect(frequencyLabel("yearly", 1)).toBe("Anual");
   expect(frequencyLabel("yearly", 2)).toBe("A cada 2 anos");
 });
+
+it("permite recorrência de despesa em cartão, mas não receita", async () => {
+  const { isRecurrenceAccountKindAllowed } = await import("./recurrences");
+  expect(isRecurrenceAccountKindAllowed("credit_card", "expense")).toBe(true);
+  expect(isRecurrenceAccountKindAllowed("credit_card", "income")).toBe(false);
+  expect(isRecurrenceAccountKindAllowed("checking", "income")).toBe(true);
+});

@@ -84,3 +84,10 @@ export function frequencyLabel(frequency: keyof typeof FREQUENCY_SINGLE, interva
     ? FREQUENCY_SINGLE[frequency]
     : `A cada ${interval} ${FREQUENCY_UNIT[frequency]}`;
 }
+
+export function isRecurrenceAccountKindAllowed(
+  accountType: "checking" | "savings" | "wallet" | "credit_card" | "investment",
+  kind: "income" | "expense",
+): boolean {
+  return accountType !== "credit_card" || kind === "expense";
+}

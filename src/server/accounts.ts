@@ -277,3 +277,27 @@ export async function archiveAccount(userId: string, id: string) {
     .returning({ id: accounts.id });
   return res.length > 0;
 }
+
+/** Lista apenas as contas arquivadas pertencentes ao usuário. */
+export async function listArchivedAccounts(userId: string) {
+  return db
+    .select({ id: accounts.id, name: accounts.name, type: accounts.type })
+    .from(accounts)
+    .where(and(eq(accounts.userId, userId), sql`${accounts.archivedAt} is not null`))
+    .orderBy(asc(accounts.createdAt));
+}
+
+export async function unarchiveAccount(userId: string, id: string) {
+  const rows = await db
+    .update(accounts)
+    .set({ archivedAt: null })
+    .where(
+      and(
+        eq(accounts.id, id),
+        eq(accounts.userId, userId),
+        sql`${accounts.archivedAt} is not null`,
+      ),
+    )
+    .returning({ id: accounts.id });
+  return rows.length > 0;
+}

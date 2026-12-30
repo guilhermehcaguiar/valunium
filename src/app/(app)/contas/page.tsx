@@ -11,7 +11,8 @@ import { AccountActionsMenu } from "@/features/accounts/account-actions-menu";
 import { AccountFormDialog } from "@/features/accounts/account-form-dialog";
 import { AccountIcon } from "@/features/accounts/account-icon";
 import { cn } from "@/lib/utils";
-import { listAccounts } from "@/server/accounts";
+import { listAccounts, listArchivedAccounts } from "@/server/accounts";
+import { UnarchiveAccountButton } from "@/features/accounts/unarchive-account-button";
 import { requireUserId } from "@/server/auth";
 import {
   civilToday,
@@ -35,7 +36,10 @@ export default async function AccountsPage({ searchParams }: PageProps<"/contas"
     typeof params.mes === "string" && isReferenceMonth(params.mes)
       ? params.mes
       : referenceMonth(civilToday(new Date()));
-  const accounts = await listAccounts(userId, month);
+  const [accounts, archivedAccounts] = await Promise.all([
+    listAccounts(userId, month),
+    listArchivedAccounts(userId),
+  ]);
   const total = sum(accounts.filter((a) => a.type !== "credit_card").map((a) => a.balance));
 
   const newButton = (
@@ -155,6 +159,32 @@ export default async function AccountsPage({ searchParams }: PageProps<"/contas"
           })}
         </ul>
       )}
+      <details className="border-border bg-card mt-6 rounded-2xl border p-4">
+        <summary className="cursor-pointer font-medium">
+          Contas arquivadas ({archivedAccounts.length})
+        </summary>
+        {archivedAccounts.length === 0 ? (
+          <p className="text-muted-foreground mt-4 text-sm">Nenhuma conta arquivada.</p>
+        ) : (
+          <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {archivedAccounts.map((account) => (
+              <li
+                key={account.id}
+                className="border-border flex items-center gap-3 rounded-xl border p-3"
+              >
+                <AccountIcon type={account.type} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{account.name}</p>
+                  <p className="text-muted-foreground text-xs">
+                    {ACCOUNT_TYPE_LABEL[account.type]}
+                  </p>
+                </div>
+                <UnarchiveAccountButton id={account.id} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </details>
     </>
   );
 }

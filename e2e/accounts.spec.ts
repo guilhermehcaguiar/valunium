@@ -26,6 +26,11 @@ test("cria, edita e arquiva uma conta com saldo derivado", async ({ page }, test
   await card.getByRole("button", { name: `Ações para ${name}` }).click();
   await page.getByRole("menuitem", { name: "Arquivar" }).click();
   await expect(card).toHaveCount(0);
+  await page.getByText("Contas arquivadas", { exact: false }).click();
+  const archived = page.getByRole("listitem").filter({ hasText: name });
+  await archived.getByRole("button", { name: "Reativar" }).click();
+  await expect(archived.getByRole("button", { name: "Reativar" })).toHaveCount(0);
+  await expect(page.getByRole("listitem").filter({ hasText: name })).toContainText("-R$ 50,00");
 });
 
 test("valida o saldo inicial digitado", async ({ page }) => {

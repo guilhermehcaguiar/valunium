@@ -1,0 +1,2 @@
+- “Mais” reúne os cinco destinos secundários e permanece destacado nas respectivas rotas.
+- Contas arquivadas aparecem em seção inicialmente recolhida, inclusive quando vazia; reativar preserva seus dados e lançamentos.
