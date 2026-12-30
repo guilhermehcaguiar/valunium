@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { assertDevelopmentDatabaseFromEnvFiles } from "@/server/db/dev-guard";
 import { civilToday } from "@/domain/dates/dates";
 import { addMonths } from "@/domain/recurrences/recurrences";
-import { db } from "@/server/db";
+import { adminDb as db } from "@/server/db";
 import { accounts, categories, recurrences, transactions } from "@/server/db/schema";
 import {
   confirmScheduledTransaction,

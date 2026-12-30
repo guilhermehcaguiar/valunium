@@ -17,7 +17,7 @@ import {
   listTransactionsByMonth,
   updateTransaction,
 } from "@/server/transactions";
-import { db } from "@/server/db";
+import { adminDb as db } from "@/server/db";
 import { accounts, categories, transactions } from "@/server/db/schema";
 
 const suffix = randomUUID();

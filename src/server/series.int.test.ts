@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { civilToday } from "@/domain/dates/dates";
-import { db } from "@/server/db";
+import { adminDb as db } from "@/server/db";
 import { assertDevelopmentDatabaseFromEnvFiles } from "@/server/db/dev-guard";
 import { accounts, categories, recurrences, transactions } from "@/server/db/schema";
 import { createRecurrence } from "@/server/recurrences";

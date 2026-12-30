@@ -3,7 +3,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { dedupeKey, isDuplicate, matchRule, normalizeDescription } from "@/domain/import/rules";
 import type { ImportRow } from "@/domain/import/ofx";
 import type { CsvMapping } from "@/domain/import/csv";
-import { db } from "@/server/db";
+import { asUser, withUser } from "@/server/db";
 import {
   accounts,
   categories,
@@ -17,27 +17,37 @@ import { getOrCreatePurchaseStatement } from "@/server/transactions";
 
 export async function importOptions(userId: string) {
   const [accountList, categoryList, layouts, batches] = await Promise.all([
-    db
-      .select()
-      .from(accounts)
-      .where(
-        and(eq(accounts.userId, userId), isNull(accounts.archivedAt), eq(accounts.currency, "BRL")),
-      ),
-    db
-      .select()
-      .from(categories)
-      .where(and(eq(categories.userId, userId), isNull(categories.archivedAt))),
-    db.select().from(csvLayouts).where(eq(csvLayouts.userId, userId)),
-    db.select().from(importBatches).where(eq(importBatches.userId, userId)),
+    asUser(userId, (db) =>
+      db
+        .select()
+        .from(accounts)
+        .where(
+          and(
+            eq(accounts.userId, userId),
+            isNull(accounts.archivedAt),
+            eq(accounts.currency, "BRL"),
+          ),
+        ),
+    ),
+    asUser(userId, (db) =>
+      db
+        .select()
+        .from(categories)
+        .where(and(eq(categories.userId, userId), isNull(categories.archivedAt))),
+    ),
+    asUser(userId, (db) => db.select().from(csvLayouts).where(eq(csvLayouts.userId, userId))),
+    asUser(userId, (db) => db.select().from(importBatches).where(eq(importBatches.userId, userId))),
   ]);
   return { accounts: accountList, categories: categoryList, layouts, batches };
 }
 
 export async function getLayout(userId: string, id: string) {
-  const [layout] = await db
-    .select()
-    .from(csvLayouts)
-    .where(and(eq(csvLayouts.userId, userId), eq(csvLayouts.id, id)));
+  const [layout] = await asUser(userId, (db) =>
+    db
+      .select()
+      .from(csvLayouts)
+      .where(and(eq(csvLayouts.userId, userId), eq(csvLayouts.id, id))),
+  );
   return layout;
 }
 
@@ -50,7 +60,7 @@ export async function createImport(
 ) {
   if (!rows.length || rows.length > 2000)
     throw new Error("O arquivo deve conter entre 1 e 2000 lançamentos.");
-  return db.transaction(async (tx) => {
+  return withUser(userId, async (tx) => {
     const [account] = await tx
       .select()
       .from(accounts)
@@ -118,20 +128,26 @@ export async function createImport(
 }
 
 export async function getImport(userId: string, batchId: string) {
-  const [batch] = await db
-    .select()
-    .from(importBatches)
-    .where(and(eq(importBatches.userId, userId), eq(importBatches.id, batchId)));
+  const [batch] = await asUser(userId, (db) =>
+    db
+      .select()
+      .from(importBatches)
+      .where(and(eq(importBatches.userId, userId), eq(importBatches.id, batchId))),
+  );
   if (!batch) return null;
   const [items, existing] = await Promise.all([
-    db
-      .select()
-      .from(importItems)
-      .where(and(eq(importItems.userId, userId), eq(importItems.batchId, batchId))),
-    db
-      .select()
-      .from(transactions)
-      .where(and(eq(transactions.userId, userId), eq(transactions.accountId, batch.accountId))),
+    asUser(userId, (db) =>
+      db
+        .select()
+        .from(importItems)
+        .where(and(eq(importItems.userId, userId), eq(importItems.batchId, batchId))),
+    ),
+    asUser(userId, (db) =>
+      db
+        .select()
+        .from(transactions)
+        .where(and(eq(transactions.userId, userId), eq(transactions.accountId, batch.accountId))),
+    ),
   ]);
   const seen = existing.map((entry) => ({
     externalId: entry.externalId,
@@ -156,9 +172,11 @@ export async function getImport(userId: string, batchId: string) {
 }
 
 export async function discardImport(userId: string, batchId: string) {
-  await db
-    .delete(importBatches)
-    .where(and(eq(importBatches.userId, userId), eq(importBatches.id, batchId)));
+  await asUser(userId, (db) =>
+    db
+      .delete(importBatches)
+      .where(and(eq(importBatches.userId, userId), eq(importBatches.id, batchId))),
+  );
 }
 
 export async function confirmImport(
@@ -170,7 +188,7 @@ export async function confirmImport(
 ) {
   if (!selected.length || new Set(selected.map((s) => s.id)).size !== selected.length)
     throw new Error("Selecione lançamentos válidos.");
-  await db.transaction(async (tx) => {
+  await withUser(userId, async (tx) => {
     const [batch] = await tx
       .select()
       .from(importBatches)

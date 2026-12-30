@@ -7,7 +7,7 @@ import { ACCOUNT_TYPES } from "@/domain/accounts/account-types";
 import { add, money, type Money } from "@/domain/money/money";
 import { createBalanceAdjustment } from "@/domain/adjustments/adjustments";
 import { computeBalance, type EntryKind, type EntryStatus } from "@/domain/balance/balance";
-import { db } from "@/server/db";
+import { asUser, withUser } from "@/server/db";
 import { accounts, recurrences, statements, transactions } from "@/server/db/schema";
 
 export type AccountWithBalance = {
@@ -41,27 +41,29 @@ export async function listAccounts(
       when ${transactions.kind} in ('income', 'refund', 'transfer_in', 'adjustment_in') then ${transactions.amount}
       else -${transactions.amount} end), 0)`;
 
-  const rows = await db
-    .select({
-      id: accounts.id,
-      name: accounts.name,
-      type: accounts.type,
-      currency: accounts.currency,
-      initialBalance: accounts.initialBalance,
-      creditLimit: accounts.creditLimit,
-      closingDay: accounts.closingDay,
-      dueDay: accounts.dueDay,
-      effect,
-      scheduledEffect,
-    })
-    .from(accounts)
-    .leftJoin(
-      transactions,
-      and(eq(transactions.accountId, accounts.id), eq(transactions.userId, userId)),
-    )
-    .where(and(eq(accounts.userId, userId), isNull(accounts.archivedAt)))
-    .groupBy(accounts.id)
-    .orderBy(asc(accounts.createdAt));
+  const rows = await asUser(userId, (db) =>
+    db
+      .select({
+        id: accounts.id,
+        name: accounts.name,
+        type: accounts.type,
+        currency: accounts.currency,
+        initialBalance: accounts.initialBalance,
+        creditLimit: accounts.creditLimit,
+        closingDay: accounts.closingDay,
+        dueDay: accounts.dueDay,
+        effect,
+        scheduledEffect,
+      })
+      .from(accounts)
+      .leftJoin(
+        transactions,
+        and(eq(transactions.accountId, accounts.id), eq(transactions.userId, userId)),
+      )
+      .where(and(eq(accounts.userId, userId), isNull(accounts.archivedAt)))
+      .groupBy(accounts.id)
+      .orderBy(asc(accounts.createdAt)),
+  );
 
   return rows.map((r) => {
     const currency = r.currency as Money["currency"];
@@ -92,7 +94,7 @@ export async function createBalanceAdjustmentEntry(
   reportedAmount: number,
   date: string,
 ) {
-  return db.transaction(async (tx) => {
+  return withUser(userId, async (tx) => {
     const [account] = await tx
       .select({
         id: accounts.id,
@@ -171,21 +173,23 @@ export const accountInput = z
 export type AccountInput = z.infer<typeof accountInput>;
 
 export async function createAccount(userId: string, input: AccountInput) {
-  const [row] = await db
-    .insert(accounts)
-    .values({
-      userId,
-      ...input,
-      creditLimit: input.type === "credit_card" ? input.creditLimit : null,
-      closingDay: input.type === "credit_card" ? input.closingDay : null,
-      dueDay: input.type === "credit_card" ? input.dueDay : null,
-    })
-    .returning({ id: accounts.id });
+  const [row] = await asUser(userId, (db) =>
+    db
+      .insert(accounts)
+      .values({
+        userId,
+        ...input,
+        creditLimit: input.type === "credit_card" ? input.creditLimit : null,
+        closingDay: input.type === "credit_card" ? input.closingDay : null,
+        dueDay: input.type === "credit_card" ? input.dueDay : null,
+      })
+      .returning({ id: accounts.id }),
+  );
   return row;
 }
 
 export async function updateAccount(userId: string, id: string, input: AccountInput) {
-  return db.transaction(async (tx) => {
+  return withUser(userId, async (tx) => {
     const [account] = await tx
       .select()
       .from(accounts)
@@ -270,34 +274,40 @@ export async function updateAccount(userId: string, id: string, input: AccountIn
 
 /** Contas não são excluídas, apenas arquivadas (PRD §4.1). */
 export async function archiveAccount(userId: string, id: string) {
-  const res = await db
-    .update(accounts)
-    .set({ archivedAt: new Date() })
-    .where(and(eq(accounts.id, id), eq(accounts.userId, userId)))
-    .returning({ id: accounts.id });
+  const res = await asUser(userId, (db) =>
+    db
+      .update(accounts)
+      .set({ archivedAt: new Date() })
+      .where(and(eq(accounts.id, id), eq(accounts.userId, userId)))
+      .returning({ id: accounts.id }),
+  );
   return res.length > 0;
 }
 
 /** Lista apenas as contas arquivadas pertencentes ao usuário. */
 export async function listArchivedAccounts(userId: string) {
-  return db
-    .select({ id: accounts.id, name: accounts.name, type: accounts.type })
-    .from(accounts)
-    .where(and(eq(accounts.userId, userId), sql`${accounts.archivedAt} is not null`))
-    .orderBy(asc(accounts.createdAt));
+  return asUser(userId, (db) =>
+    db
+      .select({ id: accounts.id, name: accounts.name, type: accounts.type })
+      .from(accounts)
+      .where(and(eq(accounts.userId, userId), sql`${accounts.archivedAt} is not null`))
+      .orderBy(asc(accounts.createdAt)),
+  );
 }
 
 export async function unarchiveAccount(userId: string, id: string) {
-  const rows = await db
-    .update(accounts)
-    .set({ archivedAt: null })
-    .where(
-      and(
-        eq(accounts.id, id),
-        eq(accounts.userId, userId),
-        sql`${accounts.archivedAt} is not null`,
-      ),
-    )
-    .returning({ id: accounts.id });
+  const rows = await asUser(userId, (db) =>
+    db
+      .update(accounts)
+      .set({ archivedAt: null })
+      .where(
+        and(
+          eq(accounts.id, id),
+          eq(accounts.userId, userId),
+          sql`${accounts.archivedAt} is not null`,
+        ),
+      )
+      .returning({ id: accounts.id }),
+  );
   return rows.length > 0;
 }

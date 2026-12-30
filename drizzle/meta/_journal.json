@@ -43,6 +43,13 @@
       "when": 1798637504253,
       "tag": "0005_etapa6_importacao",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798647155669,
+      "tag": "0006_rls_isolamento_por_usuario",
+      "breakpoints": true
     }
   ]
 }

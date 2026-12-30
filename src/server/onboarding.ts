@@ -2,7 +2,7 @@ import "server-only";
 import { eq, sql } from "drizzle-orm";
 import { cache } from "react";
 import { DEFAULT_CATEGORIES } from "@/domain/categories/defaults";
-import { db } from "@/server/db";
+import { asUser, withUser } from "@/server/db";
 import { categories } from "@/server/db/schema";
 
 /**
@@ -11,14 +11,12 @@ import { categories } from "@/server/db/schema";
  * o que funciona também em dev local, sem depender de webhook.
  */
 export const ensureUserSetup = cache(async (userId: string): Promise<void> => {
-  const existing = await db
-    .select({ id: categories.id })
-    .from(categories)
-    .where(eq(categories.userId, userId))
-    .limit(1);
+  const existing = await asUser(userId, (db) =>
+    db.select({ id: categories.id }).from(categories).where(eq(categories.userId, userId)).limit(1),
+  );
   if (existing.length > 0) return;
 
-  await db.transaction(async (tx) => {
+  await withUser(userId, async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
     const again = await tx
       .select({ id: categories.id })
@@ -30,7 +28,14 @@ export const ensureUserSetup = cache(async (userId: string): Promise<void> => {
     for (const [order, def] of DEFAULT_CATEGORIES.entries()) {
       const [parent] = await tx
         .insert(categories)
-        .values({ userId, name: def.name, kind: def.kind, icon: def.icon, color: def.color, sortOrder: order })
+        .values({
+          userId,
+          name: def.name,
+          kind: def.kind,
+          icon: def.icon,
+          color: def.color,
+          sortOrder: order,
+        })
         .returning({ id: categories.id });
       if (def.children?.length) {
         await tx.insert(categories).values(

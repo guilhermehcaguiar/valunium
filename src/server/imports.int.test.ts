@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { assertDevelopmentDatabaseFromEnvFiles } from "@/server/db/dev-guard";
-import { db } from "@/server/db";
+import { adminDb as db } from "@/server/db";
 import {
   accounts,
   categories,

@@ -10,7 +10,7 @@ import {
 import { civilToday } from "@/domain/dates/dates";
 import { money, type Currency } from "@/domain/money/money";
 import { createTransferEntries } from "@/domain/transfers/transfers";
-import { db } from "@/server/db";
+import { type Tx, asUser, withUser } from "@/server/db";
 import { accounts, categories, recurrences, statements, transactions } from "@/server/db/schema";
 
 const manualKinds = ["income", "expense", "refund"] as const;
@@ -44,65 +44,70 @@ export async function listTransactionsByMonth(
   filters: { kind?: TransactionKind } = {},
 ) {
   const parent = alias(categories, "parent_category");
-  const rows = await db
-    .select({
-      id: transactions.id,
-      kind: transactions.kind,
-      status: transactions.status,
-      amount: transactions.amount,
-      currency: transactions.currency,
-      date: transactions.date,
-      description: transactions.description,
-      notes: transactions.notes,
-      accountId: transactions.accountId,
-      accountName: accounts.name,
-      categoryId: transactions.categoryId,
-      categoryParentId: categories.parentId,
-      categoryName: categories.name,
-      parentId: parent.id,
-      parentName: parent.name,
-      seriesId: transactions.seriesId,
-      isInstallment: sql<boolean>`not exists (select 1 from recurrences where ${recurrences.id} = ${transactions.seriesId} and ${recurrences.userId} = ${userId}) and ${transactions.seriesId} is not null`,
-      statementId: transactions.statementId,
-      transferGroupId: transactions.transferGroupId,
-      transferSourceName: sql<
-        string | null
-      >`(select source_account.name from transactions transfer_source join accounts source_account on source_account.id = transfer_source.account_id where transfer_source.transfer_group_id = ${transactions.transferGroupId} and transfer_source.kind = 'transfer_out' limit 1)`,
-      transferDestinationName: sql<
-        string | null
-      >`(select destination_account.name from transactions transfer_destination join accounts destination_account on destination_account.id = transfer_destination.account_id where transfer_destination.transfer_group_id = ${transactions.transferGroupId} and transfer_destination.kind = 'transfer_in' limit 1)`,
-      transferSourceId: sql<
-        string | null
-      >`(select transfer_source.account_id from transactions transfer_source where transfer_source.transfer_group_id = ${transactions.transferGroupId} and transfer_source.kind = 'transfer_out' limit 1)`,
-      transferDestinationId: sql<
-        string | null
-      >`(select transfer_destination.account_id from transactions transfer_destination where transfer_destination.transfer_group_id = ${transactions.transferGroupId} and transfer_destination.kind = 'transfer_in' limit 1)`,
-      transferStatementId: sql<
-        string | null
-      >`(select transfer_in.statement_id from transactions transfer_in where transfer_in.transfer_group_id = ${transactions.transferGroupId} and transfer_in.user_id = ${userId} and transfer_in.kind = 'transfer_in' limit 1)`,
-      transferNotes: sql<
-        string | null
-      >`(select transfer_out.notes from transactions transfer_out where transfer_out.transfer_group_id = ${transactions.transferGroupId} and transfer_out.kind = 'transfer_out' limit 1)`,
-    })
-    .from(transactions)
-    .innerJoin(accounts, and(eq(accounts.id, transactions.accountId), eq(accounts.userId, userId)))
-    .leftJoin(
-      categories,
-      and(eq(categories.id, transactions.categoryId), eq(categories.userId, userId)),
-    )
-    .leftJoin(parent, and(eq(parent.id, categories.parentId), eq(parent.userId, userId)))
-    .where(
-      and(
-        eq(transactions.userId, userId),
-        sql`coalesce(${transactions.referenceMonth}, substring(${transactions.date}::text, 1, 7)) = ${month}`,
-        filters.kind === "expense"
-          ? inArray(transactions.kind, ["expense", "refund"])
-          : filters.kind
-            ? eq(transactions.kind, filters.kind)
-            : undefined,
-      ),
-    )
-    .orderBy(desc(transactions.date), desc(transactions.createdAt), desc(transactions.id));
+  const rows = await asUser(userId, (db) =>
+    db
+      .select({
+        id: transactions.id,
+        kind: transactions.kind,
+        status: transactions.status,
+        amount: transactions.amount,
+        currency: transactions.currency,
+        date: transactions.date,
+        description: transactions.description,
+        notes: transactions.notes,
+        accountId: transactions.accountId,
+        accountName: accounts.name,
+        categoryId: transactions.categoryId,
+        categoryParentId: categories.parentId,
+        categoryName: categories.name,
+        parentId: parent.id,
+        parentName: parent.name,
+        seriesId: transactions.seriesId,
+        isInstallment: sql<boolean>`not exists (select 1 from recurrences where ${recurrences.id} = ${transactions.seriesId} and ${recurrences.userId} = ${userId}) and ${transactions.seriesId} is not null`,
+        statementId: transactions.statementId,
+        transferGroupId: transactions.transferGroupId,
+        transferSourceName: sql<
+          string | null
+        >`(select source_account.name from transactions transfer_source join accounts source_account on source_account.id = transfer_source.account_id where transfer_source.transfer_group_id = ${transactions.transferGroupId} and transfer_source.kind = 'transfer_out' limit 1)`,
+        transferDestinationName: sql<
+          string | null
+        >`(select destination_account.name from transactions transfer_destination join accounts destination_account on destination_account.id = transfer_destination.account_id where transfer_destination.transfer_group_id = ${transactions.transferGroupId} and transfer_destination.kind = 'transfer_in' limit 1)`,
+        transferSourceId: sql<
+          string | null
+        >`(select transfer_source.account_id from transactions transfer_source where transfer_source.transfer_group_id = ${transactions.transferGroupId} and transfer_source.kind = 'transfer_out' limit 1)`,
+        transferDestinationId: sql<
+          string | null
+        >`(select transfer_destination.account_id from transactions transfer_destination where transfer_destination.transfer_group_id = ${transactions.transferGroupId} and transfer_destination.kind = 'transfer_in' limit 1)`,
+        transferStatementId: sql<
+          string | null
+        >`(select transfer_in.statement_id from transactions transfer_in where transfer_in.transfer_group_id = ${transactions.transferGroupId} and transfer_in.user_id = ${userId} and transfer_in.kind = 'transfer_in' limit 1)`,
+        transferNotes: sql<
+          string | null
+        >`(select transfer_out.notes from transactions transfer_out where transfer_out.transfer_group_id = ${transactions.transferGroupId} and transfer_out.kind = 'transfer_out' limit 1)`,
+      })
+      .from(transactions)
+      .innerJoin(
+        accounts,
+        and(eq(accounts.id, transactions.accountId), eq(accounts.userId, userId)),
+      )
+      .leftJoin(
+        categories,
+        and(eq(categories.id, transactions.categoryId), eq(categories.userId, userId)),
+      )
+      .leftJoin(parent, and(eq(parent.id, categories.parentId), eq(parent.userId, userId)))
+      .where(
+        and(
+          eq(transactions.userId, userId),
+          sql`coalesce(${transactions.referenceMonth}, substring(${transactions.date}::text, 1, 7)) = ${month}`,
+          filters.kind === "expense"
+            ? inArray(transactions.kind, ["expense", "refund"])
+            : filters.kind
+              ? eq(transactions.kind, filters.kind)
+              : undefined,
+        ),
+      )
+      .orderBy(desc(transactions.date), desc(transactions.createdAt), desc(transactions.id)),
+  );
 
   const visibleRows = rows.filter((row) => !row.transferGroupId || row.kind === "transfer_out");
   return visibleRows.map(({ currency, ...row }) => ({
@@ -127,7 +132,7 @@ function manualTransaction(userId: string, id: string) {
 
 type WriteResult = { ok: true } | { ok: false; message: string };
 
-type CardTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type CardTx = Tx;
 
 export async function getOrCreatePurchaseStatement(
   tx: CardTx,
@@ -172,7 +177,7 @@ async function saveTransaction(
   input: TransactionInput,
   id?: string,
 ): Promise<WriteResult> {
-  return db.transaction(async (tx) => {
+  return withUser(userId, async (tx) => {
     // Leia a conta anterior sem bloquear e adquira todas as contas em ordem estável.
     const [snapshot] = id
       ? await tx
@@ -412,7 +417,7 @@ export async function deleteTransaction(
   id: string,
   confirmClosedStatement = false,
 ) {
-  return db.transaction(async (tx) => {
+  return withUser(userId, async (tx) => {
     const [entry] = await tx
       .select()
       .from(transactions)
@@ -445,7 +450,7 @@ async function saveTransfer(
   input: TransferInput,
   id?: string,
 ): Promise<WriteResult> {
-  return db.transaction(async (tx) => {
+  return withUser(userId, async (tx) => {
     const [existing] = id
       ? await tx
           .select()
@@ -612,7 +617,7 @@ export function updateTransfer(userId: string, id: string, input: TransferInput)
 }
 
 export async function deleteTransfer(userId: string, id: string, confirmClosedStatement = false) {
-  return db.transaction(async (tx) => {
+  return withUser(userId, async (tx) => {
     const [entry] = await tx
       .select({ transferGroupId: transactions.transferGroupId })
       .from(transactions)

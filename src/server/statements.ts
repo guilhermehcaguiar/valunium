@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
-import { db } from "@/server/db";
+import { asUser } from "@/server/db";
 import { accounts, categories, statements, transactions } from "@/server/db/schema";
 import {
   selectDashboardStatements,
@@ -18,45 +18,50 @@ export async function getStatement(
   month: string | null,
   today: string,
 ) {
-  const [account] = await db
-    .select()
-    .from(accounts)
-    .where(
-      and(
-        eq(accounts.id, accountId),
-        eq(accounts.userId, userId),
-        eq(accounts.type, "credit_card"),
+  const [account] = await asUser(userId, (db) =>
+    db
+      .select()
+      .from(accounts)
+      .where(
+        and(
+          eq(accounts.id, accountId),
+          eq(accounts.userId, userId),
+          eq(accounts.type, "credit_card"),
+        ),
       ),
-    );
+  );
   if (!account || !account.closingDay || !account.dueDay || !account.creditLimit) return null;
   month ??= statementMonth(today, account.closingDay);
-  const [statement] = await db
-    .select()
-    .from(statements)
-    .where(
-      and(
-        eq(statements.userId, userId),
-        eq(statements.accountId, account.id),
-        eq(statements.referenceMonth, month),
+  const [statement] = await asUser(userId, (db) =>
+    db
+      .select()
+      .from(statements)
+      .where(
+        and(
+          eq(statements.userId, userId),
+          eq(statements.accountId, account.id),
+          eq(statements.referenceMonth, month),
+        ),
       ),
-    );
+  );
   const dates = statement ?? statementDates(month, account.closingDay, account.dueDay);
   const entries = statement
-    ? await db
-        .select({ entry: transactions, categoryName: categories.name })
-        .from(transactions)
-        .leftJoin(
-          categories,
-          and(eq(categories.id, transactions.categoryId), eq(categories.userId, userId)),
-        )
-        .where(
-          and(
-            eq(transactions.userId, userId),
-            eq(transactions.accountId, account.id),
-            eq(transactions.statementId, statement.id),
+    ? await asUser(userId, (db) =>
+        db
+          .select({ entry: transactions, categoryName: categories.name })
+          .from(transactions)
+          .leftJoin(
+            categories,
+            and(eq(categories.id, transactions.categoryId), eq(categories.userId, userId)),
+          )
+          .where(
+            and(
+              eq(transactions.userId, userId),
+              eq(transactions.accountId, account.id),
+              eq(transactions.statementId, statement.id),
+            ),
           ),
-        )
-        .then((rows) => rows.map(({ entry, categoryName }) => ({ ...entry, categoryName })))
+      ).then((rows) => rows.map(({ entry, categoryName }) => ({ ...entry, categoryName })))
     : [];
   const total = entries
     .filter((entry) => entry.kind === "expense" || entry.kind === "refund")
@@ -80,24 +85,26 @@ export async function getStatement(
 
 /** Faturas com saldo pendente, calculado a partir dos lançamentos do usuário. */
 export async function listUnpaidStatements(userId: string, today: string) {
-  const rows = await db
-    .select({
-      statement: statements,
-      accountName: accounts.name,
-      kind: transactions.kind,
-      amount: transactions.amount,
-    })
-    .from(statements)
-    .innerJoin(accounts, and(eq(accounts.id, statements.accountId), eq(accounts.userId, userId)))
-    .leftJoin(
-      transactions,
-      and(
-        eq(transactions.statementId, statements.id),
-        eq(transactions.userId, userId),
-        eq(transactions.accountId, accounts.id),
-      ),
-    )
-    .where(eq(statements.userId, userId));
+  const rows = await asUser(userId, (db) =>
+    db
+      .select({
+        statement: statements,
+        accountName: accounts.name,
+        kind: transactions.kind,
+        amount: transactions.amount,
+      })
+      .from(statements)
+      .innerJoin(accounts, and(eq(accounts.id, statements.accountId), eq(accounts.userId, userId)))
+      .leftJoin(
+        transactions,
+        and(
+          eq(transactions.statementId, statements.id),
+          eq(transactions.userId, userId),
+          eq(transactions.accountId, accounts.id),
+        ),
+      )
+      .where(eq(statements.userId, userId)),
+  );
   const grouped = new Map<
     string,
     {

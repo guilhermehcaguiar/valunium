@@ -7,28 +7,30 @@ import {
   planMerge,
   type CategoryKind,
 } from "@/domain/categories/tree";
-import { db } from "@/server/db";
+import { asUser, withUser } from "@/server/db";
 import { categories, recurrences, transactions } from "@/server/db/schema";
 
 export async function listCategoryTree(userId: string, kind?: CategoryKind) {
-  const rows = await db
-    .select({
-      id: categories.id,
-      name: categories.name,
-      kind: categories.kind,
-      parentId: categories.parentId,
-      sortOrder: categories.sortOrder,
-      icon: categories.icon,
-      color: categories.color,
-    })
-    .from(categories)
-    .where(
-      and(
-        eq(categories.userId, userId),
-        isNull(categories.archivedAt),
-        kind ? eq(categories.kind, kind) : undefined,
+  const rows = await asUser(userId, (db) =>
+    db
+      .select({
+        id: categories.id,
+        name: categories.name,
+        kind: categories.kind,
+        parentId: categories.parentId,
+        sortOrder: categories.sortOrder,
+        icon: categories.icon,
+        color: categories.color,
+      })
+      .from(categories)
+      .where(
+        and(
+          eq(categories.userId, userId),
+          isNull(categories.archivedAt),
+          kind ? eq(categories.kind, kind) : undefined,
+        ),
       ),
-    );
+  );
   return buildCategoryTree(rows);
 }
 
@@ -45,11 +47,14 @@ export async function createCategory(
   input: { name: string; kind: CategoryKind; parentId: string | null },
 ): Promise<Result> {
   let parent = null;
-  if (input.parentId) {
-    [parent] = await db
-      .select()
-      .from(categories)
-      .where(and(eq(categories.id, input.parentId), eq(categories.userId, userId)));
+  const parentId = input.parentId;
+  if (parentId) {
+    [parent] = await asUser(userId, (db) =>
+      db
+        .select()
+        .from(categories)
+        .where(and(eq(categories.id, parentId), eq(categories.userId, userId))),
+    );
     if (!parent) return { ok: false, message: "Categoria não encontrada." };
   }
   const check = canCreateCategory({
@@ -58,49 +63,57 @@ export async function createCategory(
   });
   if (!check.ok) return { ok: false, message: check.reason };
 
-  await db.insert(categories).values({
-    userId,
-    name: input.name,
-    kind: input.kind,
-    parentId: parent?.id ?? null,
-    color: parent?.color ?? null,
-    sortOrder: 1000,
-  });
+  await asUser(userId, (db) =>
+    db.insert(categories).values({
+      userId,
+      name: input.name,
+      kind: input.kind,
+      parentId: parent?.id ?? null,
+      color: parent?.color ?? null,
+      sortOrder: 1000,
+    }),
+  );
   return { ok: true };
 }
 
 export async function renameCategory(userId: string, id: string, name: string): Promise<Result> {
-  const res = await db
-    .update(categories)
-    .set({ name })
-    .where(and(eq(categories.id, id), eq(categories.userId, userId)))
-    .returning({ id: categories.id });
+  const res = await asUser(userId, (db) =>
+    db
+      .update(categories)
+      .set({ name })
+      .where(and(eq(categories.id, id), eq(categories.userId, userId)))
+      .returning({ id: categories.id }),
+  );
   return res.length ? { ok: true } : { ok: false, message: "Categoria não encontrada." };
 }
 
 /** Arquiva a categoria e suas subcategorias. Lançamentos existentes mantêm a referência. */
 export async function archiveCategory(userId: string, id: string): Promise<Result> {
-  const res = await db
-    .update(categories)
-    .set({ archivedAt: new Date() })
-    .where(
-      and(eq(categories.userId, userId), or(eq(categories.id, id), eq(categories.parentId, id))),
-    )
-    .returning({ id: categories.id });
+  const res = await asUser(userId, (db) =>
+    db
+      .update(categories)
+      .set({ archivedAt: new Date() })
+      .where(
+        and(eq(categories.userId, userId), or(eq(categories.id, id), eq(categories.parentId, id))),
+      )
+      .returning({ id: categories.id }),
+  );
   return res.length ? { ok: true } : { ok: false, message: "Categoria não encontrada." };
 }
 
 /** Categorias ativas que podem ser destino de uma mesclagem. */
 export async function listMergeTargets(userId: string) {
-  return db
-    .select({
-      id: categories.id,
-      name: categories.name,
-      kind: categories.kind,
-      parentId: categories.parentId,
-    })
-    .from(categories)
-    .where(and(eq(categories.userId, userId), isNull(categories.archivedAt)));
+  return asUser(userId, (db) =>
+    db
+      .select({
+        id: categories.id,
+        name: categories.name,
+        kind: categories.kind,
+        parentId: categories.parentId,
+      })
+      .from(categories)
+      .where(and(eq(categories.userId, userId), isNull(categories.archivedAt))),
+  );
 }
 
 /**
@@ -112,7 +125,7 @@ export async function mergeCategories(
   sourceId: string,
   targetId: string,
 ): Promise<Result> {
-  return db.transaction(async (tx) => {
+  return withUser(userId, async (tx) => {
     const rows = await tx
       .select({
         id: categories.id,

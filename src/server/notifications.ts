@@ -5,7 +5,7 @@ import { budgetThresholds } from "@/domain/budgets/budgets";
 import { civilToday, referenceMonth } from "@/domain/dates/dates";
 import { notificationKey } from "@/domain/notifications/notifications";
 import { listBudgets } from "@/server/budgets";
-import { db } from "@/server/db";
+import { asUser } from "@/server/db";
 import { notificationEvents, notificationPreferences, notifications } from "@/server/db/schema";
 import { listScheduledTransactions } from "@/server/recurrences";
 import { listUnpaidStatements } from "@/server/statements";
@@ -60,34 +60,38 @@ async function evaluateNotificationsOnce(userId: string) {
         });
   }
   if (events.length) {
-    await db
-      .insert(notificationEvents)
-      .values(events.map((event) => ({ userId, eventKey: event.eventKey, type: event.type })))
-      .onConflictDoNothing();
+    await asUser(userId, (db) =>
+      db
+        .insert(notificationEvents)
+        .values(events.map((event) => ({ userId, eventKey: event.eventKey, type: event.type })))
+        .onConflictDoNothing(),
+    );
   }
   const enabled = events.filter(
     (event) => !preferences.some((p) => p.type === event.type && p.enabled === 0),
   );
-  if (enabled.length) await db.insert(notifications).values(enabled).onConflictDoNothing();
+  if (enabled.length)
+    await asUser(userId, (db) => db.insert(notifications).values(enabled).onConflictDoNothing());
 }
 export async function listNotificationPreferences(userId: string) {
-  return db
-    .select()
-    .from(notificationPreferences)
-    .where(eq(notificationPreferences.userId, userId));
+  return asUser(userId, (db) =>
+    db.select().from(notificationPreferences).where(eq(notificationPreferences.userId, userId)),
+  );
 }
 export async function setNotificationPreference(userId: string, type: string, enabled: boolean) {
-  await db
-    .insert(notificationPreferences)
-    .values({ userId, type, enabled: enabled ? 1 : 0 })
-    .onConflictDoUpdate({
-      target: [
-        notificationPreferences.userId,
-        notificationPreferences.type,
-        notificationPreferences.channel,
-      ],
-      set: { enabled: enabled ? 1 : 0 },
-    });
+  await asUser(userId, (db) =>
+    db
+      .insert(notificationPreferences)
+      .values({ userId, type, enabled: enabled ? 1 : 0 })
+      .onConflictDoUpdate({
+        target: [
+          notificationPreferences.userId,
+          notificationPreferences.type,
+          notificationPreferences.channel,
+        ],
+        set: { enabled: enabled ? 1 : 0 },
+      }),
+  );
 }
 /**
  * Avalia as regras de alerta uma única vez por requisição: layout, página e os dois sinos
@@ -96,21 +100,25 @@ export async function setNotificationPreference(userId: string, type: string, en
 export const evaluateNotifications = cache(evaluateNotificationsOnce);
 
 export const listNotifications = cache(async (userId: string) =>
-  db
-    .select()
-    .from(notifications)
-    .where(eq(notifications.userId, userId))
-    .orderBy(desc(notifications.priority), desc(notifications.createdAt)),
+  asUser(userId, (db) =>
+    db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.userId, userId))
+      .orderBy(desc(notifications.priority), desc(notifications.createdAt)),
+  ),
 );
 export async function markRead(userId: string, id?: string) {
-  await db
-    .update(notifications)
-    .set({ readAt: new Date() })
-    .where(
-      and(
-        eq(notifications.userId, userId),
-        isNull(notifications.readAt),
-        id ? eq(notifications.id, id) : undefined,
+  await asUser(userId, (db) =>
+    db
+      .update(notifications)
+      .set({ readAt: new Date() })
+      .where(
+        and(
+          eq(notifications.userId, userId),
+          isNull(notifications.readAt),
+          id ? eq(notifications.id, id) : undefined,
+        ),
       ),
-    );
+  );
 }

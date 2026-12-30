@@ -12,7 +12,7 @@ import {
   type RecurrenceSchedule,
 } from "@/domain/recurrences/recurrences";
 import { getOrCreatePurchaseStatement } from "@/server/transactions";
-import { db } from "@/server/db";
+import { type Tx, asUser, withUser } from "@/server/db";
 import { accounts, categories, recurrences, transactions } from "@/server/db/schema";
 
 type Input = RecurrenceSchedule & {
@@ -22,7 +22,6 @@ type Input = RecurrenceSchedule & {
   amount: number;
   description: string;
 };
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Row = typeof recurrences.$inferSelect;
 
 async function materialize(tx: Tx, userId: string, row: Row, horizon: string, initial = false) {
@@ -65,7 +64,7 @@ export async function createRecurrence(userId: string, input: Input) {
       message: "A data de início não pode ser anterior aos últimos 31 dias.",
     };
   const horizon = addMonths(today, 12);
-  return db.transaction(async (tx) => {
+  return withUser(userId, async (tx) => {
     const [account] = await tx
       .select()
       .from(accounts)
@@ -115,29 +114,33 @@ export async function extendRecurrenceHorizon(userId: string) {
     lt(recurrences.materializedUntil, threshold),
     or(isNull(recurrences.endDate), gt(recurrences.endDate, recurrences.materializedUntil)),
   );
-  const rows = await db.select({ id: recurrences.id }).from(recurrences).where(due).limit(1);
+  const rows = await asUser(userId, (db) =>
+    db.select({ id: recurrences.id }).from(recurrences).where(due).limit(1),
+  );
   if (!rows.length) return;
-  await db.transaction(async (tx) => {
+  await withUser(userId, async (tx) => {
     const locked = await tx.select().from(recurrences).where(due).for("update");
     for (const row of locked) await materialize(tx, userId, row, horizon);
   });
 }
 
 export async function listRecurrences(userId: string) {
-  const rows = await db
-    .select({
-      rule: recurrences,
-      categoryName: categories.name,
-      categoryIcon: categories.icon,
-      categoryColor: categories.color,
-    })
-    .from(recurrences)
-    .leftJoin(
-      categories,
-      and(eq(categories.id, recurrences.categoryId), eq(categories.userId, userId)),
-    )
-    .where(eq(recurrences.userId, userId))
-    .orderBy(recurrences.description);
+  const rows = await asUser(userId, (db) =>
+    db
+      .select({
+        rule: recurrences,
+        categoryName: categories.name,
+        categoryIcon: categories.icon,
+        categoryColor: categories.color,
+      })
+      .from(recurrences)
+      .leftJoin(
+        categories,
+        and(eq(categories.id, recurrences.categoryId), eq(categories.userId, userId)),
+      )
+      .where(eq(recurrences.userId, userId))
+      .orderBy(recurrences.description),
+  );
   const today = civilToday(new Date());
   const nextSearchHorizon = addMonths(today, 1440);
   return rows.map(({ rule: row, categoryName, categoryIcon, categoryColor }) => ({
@@ -155,7 +158,7 @@ export async function listRecurrences(userId: string) {
 
 export async function endRecurrence(userId: string, id: string) {
   const today = civilToday(new Date());
-  return db.transaction(async (tx) => {
+  return withUser(userId, async (tx) => {
     const [row] = await tx
       .select()
       .from(recurrences)
@@ -183,10 +186,12 @@ export async function endRecurrence(userId: string, id: string) {
 export const ensureRecurrenceHorizon = cache(extendRecurrenceHorizon);
 
 export async function listScheduledTransactions(userId: string) {
-  return db
-    .select()
-    .from(transactions)
-    .where(and(eq(transactions.userId, userId), eq(transactions.status, "scheduled")));
+  return asUser(userId, (db) =>
+    db
+      .select()
+      .from(transactions)
+      .where(and(eq(transactions.userId, userId), eq(transactions.status, "scheduled"))),
+  );
 }
 
 export async function confirmScheduledTransaction(
@@ -197,7 +202,7 @@ export async function confirmScheduledTransaction(
   confirmClosedStatement = false,
 ) {
   if (!isValidConfirmationDate(date, civilToday(new Date()))) return false;
-  return db.transaction(async (tx) => {
+  return withUser(userId, async (tx) => {
     const [snapshot] = await tx
       .select({ accountId: transactions.accountId })
       .from(transactions)

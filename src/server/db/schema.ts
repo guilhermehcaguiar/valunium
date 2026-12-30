@@ -1,3 +1,8 @@
+/*
+ * Toda tabela é por usuário: coluna `user_id`, índice único `(id, user_id)`, FKs compostas
+ * e RLS com política `<tabela>_owner` criada na mesma migração (ADR-0012). O teste
+ * `rls.int.test.ts` falha se uma tabela de `public` ficar sem RLS.
+ */
 import { sql } from "drizzle-orm";
 import {
   bigint,

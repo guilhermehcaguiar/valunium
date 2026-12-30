@@ -1,6 +1,6 @@
 import "server-only";
 import { eq, getTableColumns } from "drizzle-orm";
-import { db } from "@/server/db";
+import { asUser } from "@/server/db";
 import {
   accounts,
   budgets,
@@ -57,7 +57,9 @@ const tables = {
 
 export async function exportTable(userId: string, entity: ExportEntity) {
   const table = tables[entity];
-  const rows = await db.select().from(table).where(eq(table.userId, userId));
+  const rows = await asUser(userId, (db) =>
+    db.select().from(table).where(eq(table.userId, userId)),
+  );
   return { columns: Object.keys(getTableColumns(table)), rows };
 }
 

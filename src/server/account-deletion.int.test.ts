@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { assertDevelopmentDatabaseFromEnvFiles } from "@/server/db/dev-guard";
-import { db } from "@/server/db";
+import { adminDb as db } from "@/server/db";
 import {
   accounts,
   categories,
@@ -58,32 +58,28 @@ async function seed(userId: string) {
       dueDate: "2026-01-20",
     })
     .returning();
-  await db
-    .insert(transactions)
-    .values({
-      userId,
-      accountId: account.id,
-      categoryId: child.id,
-      statementId: statement.id,
-      kind: "expense",
-      amount: 123,
-      date: "2026-01-01",
-      description: "E2E",
-    });
-  await db
-    .insert(recurrences)
-    .values({
-      userId,
-      accountId: account.id,
-      categoryId: child.id,
-      kind: "expense",
-      amount: 123,
-      description: "E2E",
-      frequency: "monthly",
-      interval: 1,
-      startDate: "2026-01-01",
-      materializedUntil: "2026-12-01",
-    });
+  await db.insert(transactions).values({
+    userId,
+    accountId: account.id,
+    categoryId: child.id,
+    statementId: statement.id,
+    kind: "expense",
+    amount: 123,
+    date: "2026-01-01",
+    description: "E2E",
+  });
+  await db.insert(recurrences).values({
+    userId,
+    accountId: account.id,
+    categoryId: child.id,
+    kind: "expense",
+    amount: 123,
+    description: "E2E",
+    frequency: "monthly",
+    interval: 1,
+    startDate: "2026-01-01",
+    materializedUntil: "2026-12-01",
+  });
   await db
     .insert(budgets)
     .values({ userId, categoryId: child.id, validFromMonth: "2026-01", amount: 123 });

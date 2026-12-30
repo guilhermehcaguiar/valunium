@@ -20,7 +20,7 @@ Testes: 125 unitários, 28 de integração (Neon `dev`) e 72 E2E (desktop + mobi
 
 Decisões de produto das últimas etapas: `.scratch/requisitos/decisoes-*.md` (ui-lacunas, cartao-regras, etapa5, importacao, lgpd).
 
-**Migrações**: `0000`–`0005` aplicadas no **`dev`** e no **`main` (produção)** (30/12/2026). Migração nova: aplicar no `main` **antes** do push que a usa.
+**Migrações**: `0000`–`0006` aplicadas no **`dev`**; `0000`–`0005` no **`main` (produção)** — `0006` (RLS) vai antes do push que a usa. Migração nova: aplicar no `main` **antes** do push que a usa.
 
 ## 2. Mapa do código
 
@@ -50,10 +50,10 @@ drizzle/                       migrações geradas (revise a ordem do SQL; ver �
 
 Padrão de uma feature:
 1. Regra pura em `src/domain/...` com teste Vitest escrito antes (TDD).
-2. Acesso a dados em `src/server/<feature>.ts`: toda função recebe `userId` e filtra por ele; escrita multi-linha em `db.transaction`.
+2. Acesso a dados em `src/server/<feature>.ts`: toda função recebe `userId`, filtra por ele e acessa o banco só por `asUser` (um comando) ou `withUser` (transação interativa) — RLS, ADR-0012; `adminDb` (ignora RLS) só em testes e scripts.
 3. Server actions em `src/features/<feature>/actions.ts`: `requireUserId()`, zod (ids com `z.uuid()`, confirmações só com booleano `true`), chamam `server/`, `revalidatePath`.
 4. UI client em `src/features/<feature>/*.tsx` com os componentes de `ui/` (Field, Select do base-ui); página server em `src/app/(app)/<rota>/page.tsx`.
-5. Tabela nova: `user_id`, índice único `(id, user_id)` e FKs **compostas** `(x_id, user_id)` (ADR do ticket 02 / migração 0001).
+5. Tabela nova: `user_id`, índice único `(id, user_id)`, FKs **compostas** `(x_id, user_id)` (migração 0001) e **RLS com política** na mesma migração (ADR-0012).
 6. E2E em `e2e/<feature>.spec.ts` com "E2E" no nome dos dados e mês exclusivo por projeto (ver §4).
 
 ## 3. Ambiente

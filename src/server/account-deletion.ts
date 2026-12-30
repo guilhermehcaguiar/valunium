@@ -1,6 +1,6 @@
 import "server-only";
 import { eq, sql } from "drizzle-orm";
-import { db } from "@/server/db";
+import { withUser } from "@/server/db";
 import {
   accounts,
   budgets,
@@ -20,7 +20,7 @@ import {
 } from "@/server/db/schema";
 
 export async function deleteAllUserData(userId: string): Promise<void> {
-  await db.transaction(async (tx) => {
+  await withUser(userId, async (tx) => {
     // Importação primeiro: itens referenciam lotes, contas e categorias; regras referenciam categorias.
     await tx.delete(importItems).where(eq(importItems.userId, userId));
     await tx.delete(importBatches).where(eq(importBatches.userId, userId));

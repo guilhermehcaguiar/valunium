@@ -10,7 +10,7 @@ import {
 } from "@/domain/series/series";
 import { statementStatus } from "@/domain/cards/cards";
 import { civilToday } from "@/domain/dates/dates";
-import { db } from "@/server/db";
+import { withUser } from "@/server/db";
 import { recurrences, transactions, statements, categories } from "@/server/db/schema";
 
 type Change =
@@ -25,7 +25,7 @@ export async function changeRecurrenceSeries(
   change: Change,
   confirmClosedStatement = false,
 ) {
-  return db.transaction(async (tx) => {
+  return withUser(userId, async (tx) => {
     const [candidate] = await tx
       .select({ seriesId: transactions.seriesId })
       .from(transactions)

@@ -1,13 +1,13 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { goalMovementError } from "@/domain/goals/goals";
-import { db } from "@/server/db";
+import { asUser, withUser } from "@/server/db";
 import { goals, goalMovements } from "@/server/db/schema";
 
 export async function listGoals(userId: string) {
   const [items, movements] = await Promise.all([
-    db.select().from(goals).where(eq(goals.userId, userId)),
-    db.select().from(goalMovements).where(eq(goalMovements.userId, userId)),
+    asUser(userId, (db) => db.select().from(goals).where(eq(goals.userId, userId))),
+    asUser(userId, (db) => db.select().from(goalMovements).where(eq(goalMovements.userId, userId))),
   ]);
   return items.map((goal) => ({
     ...goal,
@@ -20,14 +20,14 @@ export async function createGoal(
   userId: string,
   input: { name: string; target: number; deadline: string },
 ) {
-  await db.insert(goals).values({ userId, ...input });
+  await asUser(userId, (db) => db.insert(goals).values({ userId, ...input }));
 }
 export async function addGoalMovement(
   userId: string,
   goalId: string,
   amount: number,
 ): Promise<string | null> {
-  return db.transaction(async (tx) => {
+  return withUser(userId, async (tx) => {
     const [goal] = await tx
       .select({ id: goals.id })
       .from(goals)
@@ -47,7 +47,7 @@ export async function addGoalMovement(
 }
 
 export async function deleteGoal(userId: string, goalId: string) {
-  await db.transaction(async (tx) => {
+  await withUser(userId, async (tx) => {
     await tx
       .delete(goalMovements)
       .where(and(eq(goalMovements.userId, userId), eq(goalMovements.goalId, goalId)));

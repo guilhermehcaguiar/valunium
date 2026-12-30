@@ -7,7 +7,7 @@ import { summarizeMonth } from "@/domain/transactions/transactions";
 import { listAccounts } from "@/server/accounts";
 import { listScheduledTransactions, ensureRecurrenceHorizon } from "@/server/recurrences";
 import { listTransactionsByMonth } from "@/server/transactions";
-import { db } from "@/server/db";
+import { asUser } from "@/server/db";
 import { accounts as accountTable } from "@/server/db/schema";
 import { eq } from "drizzle-orm";
 
@@ -18,11 +18,13 @@ export async function getDashboardSummary(userId: string, month: string) {
     listTransactionsByMonth(userId, month),
     listScheduledTransactions(userId),
     listUnpaidStatements(userId, civilToday(new Date())),
-    db
-      .select({ id: accountTable.id })
-      .from(accountTable)
-      .where(eq(accountTable.userId, userId))
-      .limit(1),
+    asUser(userId, (db) =>
+      db
+        .select({ id: accountTable.id })
+        .from(accountTable)
+        .where(eq(accountTable.userId, userId))
+        .limit(1),
+    ),
   ]);
 
   return {
